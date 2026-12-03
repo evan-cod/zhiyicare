@@ -1,0 +1,91 @@
+server:
+  port: 8080
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: zhiyiyunhu-business-api
+  datasource:
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:zhiyiyunhu}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      pool-name: zyyh-pool
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+  session:
+    timeout: 8h
+    redis:
+      namespace: zyyh:session
+      flush-mode: on_save
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 60MB
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  type-aliases-package: com.hexiao.zhiyiyunhu.modules
+  configuration:
+    map-underscore-to-camel-case: true
+    default-enum-type-handler: org.apache.ibatis.type.EnumTypeHandler
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+  health:
+    redis:
+      enabled: true
+
+logging:
+  level:
+    root: INFO
+    com.hexiao.zhiyiyunhu: DEBUG
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{requestId:-}] %logger{36} - %msg%n"
+
+zyyh:
+  session:
+    cookie-name: ZYYH_SESSION
+    same-site: Lax
+    secure: ${ZYHH_SESSION_SECURE:false}
+  seed:
+    enabled: ${ZYHH_SEED_ENABLED:true}
+  storage:
+    # 私有卷根目录；不得置于 nginx 可直接访问的静态目录
+    root: ${ZYHH_STORAGE_ROOT:./data/files}
+  ai:
+    base-url: ${ZYHH_AI_BASE_URL:http://127.0.0.1:8001}
+    service-token: ${ZYHH_AI_SERVICE_TOKEN:local-dev-service-token}
+    connect-timeout-ms: 5000
+    read-timeout-ms: 120000
+
+app-name: zhiyiyunhu

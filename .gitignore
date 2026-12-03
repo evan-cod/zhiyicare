@@ -1,0 +1,29 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+# 前端构建产物被复制进后端静态目录用于本机同源演示，不纳入版本控制
+services/business-api/src/main/resources/static/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage/
+htmlcov/
+# Secrets and local state
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+.local/
+.runtime/
+.idea/
+.DS_Store
+*.log
+# Sensitive runtime payloads; use synthetic fixtures only
+uploads/
+backups/

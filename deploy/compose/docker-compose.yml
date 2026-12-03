@@ -1,0 +1,117 @@
+# 单机 Compose：仅 nginx 对外发布端口，其余服务走内部网络。
+# 数据卷挂载保证重建容器后数据仍在；生产环境请替换所有默认口令。
+name: zhiyiyunhu
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置}
+      MYSQL_DATABASE: zhiyiyunhu
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [backend]
+
+  redis:
+    image: redis:7.2-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?请在 .env 中设置}"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+
+  business-api:
+    build:
+      context: ../../services/business-api
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: zhiyiyunhu
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      ZYHH_SEED_ENABLED: ${ZYHH_SEED_ENABLED:-true}
+      ZYHH_SESSION_SECURE: ${ZYHH_SESSION_SECURE:-false}
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      TZ: UTC
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - app-files:/app/data/files
+    networks: [backend]
+
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [backend]
+
+  ai-service:
+    build:
+      context: ../../services/ai-service
+    restart: unless-stopped
+    environment:
+      ZYAI_LLM_API_KEY: ${ZYAI_LLM_API_KEY:?请在 .env 中设置}
+      ZYAI_EMBEDDING_API_KEY: ${ZYAI_EMBEDDING_API_KEY:-${ZYAI_LLM_API_KEY}}
+      ZYAI_LLM_MODEL: ${ZYAI_LLM_MODEL:-qwen4-max}
+      ZYAI_EMBEDDING_MODEL: ${ZYAI_EMBEDDING_MODEL:-text-embedding-v4}
+      ZYAI_MONGO_URI: mongodb://mongodb:27017
+      ZYAI_CHROMA_PATH: /app/data/chroma
+      ZYAI_JAVA_BASE_URL: http://business-api:8080
+      ZYAI_JAVA_SERVICE_TOKEN: ${ZYAI_SERVICE_TOKEN:-local-dev-service-token}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    volumes:
+      - chroma-data:/app/data/chroma
+    networks: [backend]
+
+  web:
+    build:
+      context: ../../apps/admin-web
+    restart: unless-stopped
+    depends_on:
+      - business-api
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    networks: [backend]
+
+volumes:
+  mysql-data:
+  redis-data:
+  app-files:
+  mongo-data:
+  chroma-data:
+
+networks:
+  backend:
+    driver: bridge

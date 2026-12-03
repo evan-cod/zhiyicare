@@ -1,0 +1,64 @@
+package com.hexiao.zhiyiyunhu.modules.knowledge.controller.internal;
+
+import com.hexiao.zhiyiyunhu.modules.knowledge.api.KnowledgeApi;
+import com.hexiao.zhiyiyunhu.modules.knowledge.application.KnowledgeService;
+import com.hexiao.zhiyiyunhu.modules.knowledge.domain.KnowledgeVersion;
+import com.hexiao.zhiyiyunhu.shared.ApiResponse;
+import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Python 侧调用的内部接口（/internal/v1）。
+ * 生产需服务身份校验；当前为本地联调版本，仅监听内网。
+ */
+@RestController
+@RequestMapping("/internal/v1/ai/knowledge")
+public class KnowledgeInternalController {
+
+    private final KnowledgeService service;
+
+    public KnowledgeInternalController(KnowledgeService service) {
+        this.service = service;
+    }
+
+    /** 取导入源内容：纯文本或文件二进制由 Python 侧另行拉取。 */
+    @GetMapping("/versions/{id}/source")
+    public ApiResponse<Map<String, Object>> source(@PathVariable Long id) {
+        KnowledgeVersion v = service.requireVersion(id);
+        return ApiResponse.of(Map.of(
+                "versionId", v.getId(),
+                "documentId", v.getDocumentId(),
+                "versionNo", v.getVersionNo(),
+                "title", service.requireDocument(v.getDocumentId()).getTitle(),
+                "sourceText", v.getSourceText() == null ? "" : v.getSourceText(),
+                "fileId", v.getFileId() == null ? 0 : v.getFileId(),
+                "hasFile", v.getFileId() != null));
+    }
+
+    /** 当前可检索的发布版本清单，Python 每次检索前获取或使用短期缓存。 */
+    @GetMapping("/published-versions")
+    public ApiResponse<List<KnowledgeApi.PublishedVersion>> published() {
+        return ApiResponse.of(service.publishedVersions());
+    }
+
+    @PostMapping("/versions/{id}/ingested")
+    public ApiResponse<Void> ingested(@PathVariable Long id, @RequestBody IngestedBody body) {
+        service.markReady(id, body.chunkCount(), body.embeddingModel(), body.embeddingProfile());
+        return ApiResponse.of(null);
+    }
+
+    @PostMapping("/versions/{id}/ingest-failed")
+    public ApiResponse<Void> ingestFailed(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        service.markFailed(id, body.get("message"));
+        return ApiResponse.of(null);
+    }
+
+    public record IngestedBody(int chunkCount, String embeddingModel, String embeddingProfile) {
+    }
+}

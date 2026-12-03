@@ -1,0 +1,11 @@
+# 入住评估：应用用例
+
+当前目录为架构骨架；下列为待实现文件，不代表已有代码。
+
+| 计划文件 | 职责 |
+|---|---|
+| `AssessmentApplicationService.java` | 用例编排、权限和事务边界；过大时按用例拆分 |
+| `AssessmentQueryService.java` | 读取和数据范围过滤 |
+| `AssessmentAssembler.java` | 领域/查询视图与 DTO 转换 |
+
+模板版本不可变；先用人工确认的规则，不虚构评估分值算法。

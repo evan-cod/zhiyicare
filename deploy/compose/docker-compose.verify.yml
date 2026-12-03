@@ -1,0 +1,30 @@
+# 与基础配置合并；必须使用独立项目名 zhiyiyunhu-verify。
+# 验证栈只跑业务链路；AI 服务需要真实模型密钥，默认走 ai profile 不启动。
+# 需要验证 AI 时：bash tools/ops/docker-verify.sh --profile ai up -d
+services:
+  mysql:
+    mem_limit: 1g
+    cpus: 2
+  redis:
+    mem_limit: 256m
+    cpus: 0.5
+  business-api:
+    mem_limit: 1g
+    cpus: 2
+  web:
+    mem_limit: 256m
+    cpus: 1
+    ports: !override
+      - "127.0.0.1:18080:80"
+    depends_on:
+      business-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  ai-service:
+    profiles: ["ai"]
+  mongodb:
+    profiles: ["ai"]
