@@ -3,7 +3,12 @@ package com.hexiao.zhiyiyunhu.modules.knowledge.controller.internal;
 import com.hexiao.zhiyiyunhu.modules.knowledge.api.KnowledgeApi;
 import com.hexiao.zhiyiyunhu.modules.knowledge.application.KnowledgeService;
 import com.hexiao.zhiyiyunhu.modules.knowledge.domain.KnowledgeVersion;
+import com.hexiao.zhiyiyunhu.modules.knowledge.dto.KnowledgeDtos.IndexVersion;
 import com.hexiao.zhiyiyunhu.shared.ApiResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,10 +52,20 @@ public class KnowledgeInternalController {
         return ApiResponse.of(service.publishedVersions());
     }
 
+    @GetMapping("/index-plan")
+    public ApiResponse<List<IndexVersion>> indexPlan() {
+        return ApiResponse.of(service.indexPlan());
+    }
+
+    @PostMapping("/versions/{id}/started")
+    public ApiResponse<Map<String, Boolean>> started(@PathVariable Long id) {
+        return ApiResponse.of(Map.of("accepted", service.markStarted(id)));
+    }
+
     @PostMapping("/versions/{id}/ingested")
-    public ApiResponse<Void> ingested(@PathVariable Long id, @RequestBody IngestedBody body) {
-        service.markReady(id, body.chunkCount(), body.embeddingModel(), body.embeddingProfile());
-        return ApiResponse.of(null);
+    public ApiResponse<Map<String, Boolean>> ingested(@PathVariable Long id, @Valid @RequestBody IngestedBody body) {
+        boolean accepted = service.markReady(id, body.chunkCount(), body.embeddingModel(), body.embeddingProfile());
+        return ApiResponse.of(Map.of("accepted", accepted));
     }
 
     @PostMapping("/versions/{id}/ingest-failed")
@@ -59,6 +74,7 @@ public class KnowledgeInternalController {
         return ApiResponse.of(null);
     }
 
-    public record IngestedBody(int chunkCount, String embeddingModel, String embeddingProfile) {
+    public record IngestedBody(@Positive int chunkCount, @NotBlank @Size(max = 64) String embeddingModel,
+                               @NotBlank @Size(max = 64) String embeddingProfile) {
     }
 }

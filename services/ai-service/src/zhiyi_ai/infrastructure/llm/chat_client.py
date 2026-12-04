@@ -6,7 +6,6 @@ qwen4-max 等推理模型会在流式响应中先输出 reasoning_content，再�
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from dataclasses import dataclass, field
 from typing import AsyncIterator, Sequence
@@ -63,25 +62,24 @@ class ChatClient:
                 stream=True,
                 stream_options={"include_usage": True},
             )
-            async for event in stream:
-                choice = event.choices[0] if event.choices else None
-                if choice is None:
-                    if event.usage:
-                        yield StreamChunk(usage={"completion_tokens": event.usage.completion_tokens,
-                                                 "prompt_tokens": event.usage.prompt_tokens})
-                    continue
-                delta = choice.delta
-                reasoning = getattr(delta, "reasoning_content", None) or ""
-                yield StreamChunk(
-                    text=delta.content or "",
-                    reasoning_tokens=len(reasoning),
-                    finish_reason=choice.finish_reason,
-                )
+            async with stream:
+                async for event in stream:
+                    choice = event.choices[0] if event.choices else None
+                    if choice is None:
+                        if event.usage:
+                            yield StreamChunk(usage={"completion_tokens": event.usage.completion_tokens,
+                                                     "prompt_tokens": event.usage.prompt_tokens})
+                        continue
+                    delta = choice.delta
+                    reasoning = getattr(delta, "reasoning_content", None) or ""
+                    yield StreamChunk(
+                        text=delta.content or "",
+                        reasoning_tokens=len(reasoning),
+                        finish_reason=choice.finish_reason,
+                    )
         except (APITimeoutError, APIError) as exc:  # 上游故障与超时统一降级
             logger.warning("对话模型调用失败: %s", exc)
             raise LlmUnavailable(str(exc)) from exc
-        except asyncio.CancelledError:
-            raise
 
     async def complete(self, messages: Sequence[ChatMessage], *, temperature: float = 0.1,
                        max_tokens: int | None = None) -> str:

@@ -1,0 +1,62 @@
+{
+  "checkedAt": "2026-12-04T14:15:02.176Z",
+  "entry": "http://127.0.0.1:18080",
+  "login": {
+    "viewBox": "0 0 100 100",
+    "size": 54,
+    "paths": [
+      {
+        "d": "M20 23H80L24 79H84",
+        "stroke": "#2466B3"
+      },
+      {
+        "d": "M51 52L24 79H84",
+        "stroke": "#84B9DE"
+      }
+    ]
+  },
+  "sidebar": {
+    "viewBox": "0 0 100 100",
+    "size": 43,
+    "paths": [
+      {
+        "d": "M20 23H80L24 79H84",
+        "stroke": "#2466B3"
+      },
+      {
+        "d": "M51 52L24 79H84",
+        "stroke": "#84B9DE"
+      }
+    ]
+  },
+  "compact": {
+    "viewBox": "0 0 100 100",
+    "size": 43,
+    "paths": [
+      {
+        "d": "M20 23H80L24 79H84",
+        "stroke": "#2466B3"
+      },
+      {
+        "d": "M51 52L24 79H84",
+        "stroke": "#84B9DE"
+      }
+    ]
+  },
+  "mobileLogin": {
+    "viewBox": "0 0 100 100",
+    "size": 44,
+    "paths": [
+      {
+        "d": "M20 23H80L24 79H84",
+        "stroke": "#2466B3"
+      },
+      {
+        "d": "M51 52L24 79H84",
+        "stroke": "#84B9DE"
+      }
+    ]
+  },
+  "mobileOverflow": false,
+  "pageErrors": []
+}

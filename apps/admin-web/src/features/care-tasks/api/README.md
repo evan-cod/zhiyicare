@@ -1,8 +1,3 @@
 # 护理任务接口
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
-|---|---|
-| `index.ts` | 对应 contracts/public 的本模块 API |
-| `types.ts` | 请求/响应类型；从契约生成或校验 |
+护理任务页面、首页和护理计划共用 [shared/api/careTasks.ts](../../../shared/api/careTasks.ts) 的请求与类型。

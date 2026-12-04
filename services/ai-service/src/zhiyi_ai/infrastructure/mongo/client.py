@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 
 from pymongo import ASCENDING, DESCENDING, IndexModel
 from pymongo.asynchronous.mongo_client import AsyncMongoClient
@@ -43,10 +42,6 @@ class MongoStore:
         return self._db["report_results"]
 
     @property
-    def knowledge_ingestions(self):
-        return self._db["knowledge_ingestions"]
-
-    @property
     def callback_deliveries(self):
         return self._db["callback_deliveries"]
 
@@ -78,10 +73,6 @@ class MongoStore:
         await self.report_results.create_indexes([
             IndexModel([("jobId", ASCENDING), ("resultVersion", ASCENDING)], unique=True),
         ])
-        await self.knowledge_ingestions.create_indexes([
-            IndexModel([("idempotencyKey", ASCENDING)], unique=True),
-            IndexModel([("documentId", ASCENDING), ("documentVersion", ASCENDING)]),
-        ])
         await self.callback_deliveries.create_indexes([
             IndexModel([("eventId", ASCENDING)], unique=True),
             IndexModel([("status", ASCENDING), ("nextRetryAt", ASCENDING)]),
@@ -90,7 +81,3 @@ class MongoStore:
 
     async def close(self) -> None:
         await self._client.close()
-
-
-def utcnow() -> datetime:
-    return datetime.now(timezone.utc)

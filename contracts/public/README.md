@@ -27,10 +27,14 @@
 | 进度结果 | GET /reports/{id}/progress；GET /reports/{id}/result | Java 代理 AI 状态并做必要对账 |
 | 报告审核 | POST /reports/{id}/reviews；GET /reports/{id}/reviews | 确认/驳回/要求补充资料，审核绑定输入、执行和结果版本；字段见 schemas |
 | 会话 | POST/GET /ai/conversations；GET /ai/conversations/{id}/messages；DELETE /ai/conversations/{id} | 本人会话和软删除 |
+| 助手介绍 | GET /ai/conversations/assistant | 需要 ai:chat，返回 name、description 和当前部署的 model，不含内部地址或凭据 |
 | 流式提问 | POST /ai/conversations/{id}/messages/stream | SSE，请求带 clientRequestId；同一会话最多一条生成中的消息 |
 | 流式恢复查询 | GET /ai/conversations/{id}/requests/{clientRequestId} | 断线查询完成/中断状态；不回放 token |
-| 知识文档 | POST/GET /knowledge/documents；GET /knowledge/documents/{id} | 文档登记、列表和状态 |
-| 知识版本 | POST /knowledge/documents/{id}/versions；GET /knowledge/versions/{id}/progress；POST /knowledge/versions/{id}/publish；POST /knowledge/documents/{id}/unpublish | 解析、索引、发布与下线 |
+| 知识文档 | POST/GET /knowledge/documents；GET /knowledge/documents/{id} | 文档登记、列表和状态。POST 可带 sourceText 原子创建文档与自动发布初版。 |
+| 知识正文 | GET /knowledge/versions/{id}/content | 需 knowledge:read 或 knowledge:manage；普通读者仅可读当前已发布版本，knowledge:manage 可预览历史及未发布版本。返回 documentId、versionId、versionNo、title、publishStatus、sourceText（可空）、hasFile。不可访问或不存在返回404；文件型版本无文本时明确提示暂无正文预览。 |
+| 知识上传 | POST /knowledge/documents/upload | 需要 knowledge:manage。multipart 单文件字段 file，可选 category。UTF-8 的 .md/.txt，单文件最多 512 KiB 和 200,000 个 UTF-16 代码单元。文件名去扩展名为标题。同名返回 409。返回 id（文档）和 versionId（初版）。客户端可逐个提交多文件并展示各自结果。 |
+| 知识版本 | POST /knowledge/documents/{id}/versions；POST /knowledge/versions/{id}/retry；POST /knowledge/versions/{id}/publish；POST /knowledge/documents/{id}/unpublish | 需要 knowledge:manage。新建版本接受可选 autoPublish 和 baseVersionId（编辑所基于的最新版本，无版本时为 0，过期返回 409）；失败且未退役的版本可重试。 |
+| 删除知识文档 | DELETE /knowledge/documents/{id} | 需要 knowledge:manage。删除文档和所有版本，立即退出检索范围，向量由后台对账清理。 |
 | 审计 | GET /audit-events | 按角色过滤、脱敏输出 |
 
 ## 状态约束
@@ -42,3 +46,18 @@
 报告 executionStatus 在任务状态外增加 DRAFT、SUBMITTING；AI 的 QUEUED/RUNNING/终态由 Python 对账提供。retry 仅用于执行状态 FAILED 或 CANCELLED 且输入不变的显式重试，创建新 attempt。执行状态 NEEDS_INPUT 需要通过 revisions 创建补充输入的新修订，再 submit。人工审核状态 REJECTED 或 SUPPLEMENT_REQUIRED 不属于执行失败；后续修改/补充并重新分析须显式创建修订，不自动调用 retry。SUCCEEDED 且已确认的报告如需重新分析，也显式创建修订版，不悄悄覆盖。
 
 上传先关联老人或知识文档草稿，不允许只凭 fileId 将别人的文件绑定到报告。临时文件与完成绑定的文件分开管理，清理任务只删除超过期限且无业务引用的临时文件。
+
+### 护理助手回答来源（2026-12-03）
+
+`GET /ai/conversations/{id}/messages` 的每条助手消息增加可选 `answerSource`、
+`retrievalStatus`、`warnings`；citation 增加可选 `sourceIndex`。语义与 SSE 终态见
+`contracts/events/README.md`。旧消息字段可为空，前端不得将其误标为通用知识。
+问候、致谢、身份和模型介绍的来源为 `ASSISTANT`。2026-12-04 起的新对话轮次保存用户提问和助手回答。
+
+### 知识正文更新
+
+上传与管理端保存正文都创建独立的版本。保存正文时发送 Markdown 全文；历史正文可追溯。
+新版本由后台自动索引，索引完成后切换发布版本。索引失败时保留当前发布内容，
+管理者可查看失败状态并重试。未传 autoPublish 的旧版创建接口保留手动发布流程。
+重新发布已退役版本时会先重新索引。列表对管理者返回最新版本的索引状态，
+详情通过 versions 展示进度；GET 知识库接口允许 knowledge:read 或 knowledge:manage。

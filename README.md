@@ -8,7 +8,7 @@ Python AI 服务（FastAPI + LangGraph + Chroma + MongoDB）、Vue 管理端、D
 > **接手继续开发请先读 [`docs/HANDOFF.md`](docs/HANDOFF.md)**：包含架构决策、模块完成度、
 > 已验证范围、踩过的坑和下一阶段任务清单。
 
-## 已实现并验证（2026-12-03）
+## 已实现并验证（业务基线 2026-12-03，前端更新 2026-12-04）
 
 | 能力 | 实现位置 | 验证方式 |
 |---|---|---|
@@ -20,12 +20,12 @@ Python AI 服务（FastAPI + LangGraph + Chroma + MongoDB）、Vue 管理端、D
 | 批量任务生成 + 按老人 Redis 锁 + dedup 唯一 | `caretask` | 5 个并发请求只产生 20 条、无重复 dedup_key |
 | 任务状态流转与执行记录 | `caretask` | 执行/完成/取消/重开/改派/更正，全部追加记录 |
 | 首页统计缓存 | `dashboard` + `platform/redis/ScopedCache` | 按角色分键；提交后失效；Redis 故障返回 503 而非裸 500 |
-| Vue 管理端 | `apps/admin-web` | 17 项浏览器 E2E 全部通过（见 `docs/quality/03-e2e-results.md`） |
+| Vue 管理端 | `apps/admin-web` | 2026-12-04 雾蓝全站重建后完成可读性与密度调整；202 项单元测试、路由测试、构建通过；本轮桌面/窄屏范围见 [质量记录](docs/quality/15-frontend-readability-density.md)，三角色重建验收见 [前轮记录](docs/quality/14-frontend-mist-blue-rebuild.md) |
 | 私有文件与授权下载 | `file` | 扩展名白名单、SHA-256、路径穿越防护、按报告归属老人授权 |
 | 报告输入版本与提交 | `aireport` | 提交后锁定，补充资料建新 revision |
 | 回调幂等与乱序防护 | `ReportCallbackService` | 52 项断言通过（见 `docs/quality/04-report-flow.md`） |
 | 审核三态 | `ReportController#review` | 确认/驳回/要求补充，绑定 revision+attempt+resultVersion |
-| 知识库导入与发布 | `knowledge` + Python `knowledge_ingest` | 10 份 SOP 全部导入，未发布版本检索不到 |
+| 知识库文档维护 | `knowledge` + Python `knowledge_ingest` | 批量上传 Markdown/TXT、网页编辑、索引后自动发布、缺失索引恢复与删除验证 |
 | LangGraph 问答图 | `graphs/chat` | 知识问答有引用、业务查询调白名单工具 |
 | SSE 流式返回 | `AiStreamProxy` + `shared/stream/sse.ts` | accepted/stage/delta/citation/done 全事件 |
 | 报告 AI 分析 | `AiServiceReportSubmission` + Python | 真实分析 → 回调 → 待审核 → 确认 |
@@ -70,7 +70,7 @@ Docker Compose 方式见 `deploy/compose/README.md`。
 
 ## 目录
 
-`apps/admin-web` 前端、`services/business-api` Java 服务、`services/ai-service` AI 服务（待实现）、
+`apps/admin-web` 前端、`services/business-api` Java 服务、`services/ai-service` AI 服务、
 `contracts` 接口契约、`database` 数据设计、`deploy` 部署、`docs` 设计与验收文档、`tests` 跨服务测试。
 
 ## AI 服务
@@ -91,4 +91,21 @@ Java 侧通过 `ZYHH_AI_BASE_URL` 指向该服务。
 ## 还未实现
 
 真实 OCR（PDF/图片只登记不解析，明确返回 NEEDS_INPUT 而非编造）、
-SSE 断线后的结果恢复查询接口、知识文档的文件型导入、多轮历史摘要压缩。
+SSE 断线后的结果恢复查询接口、知识文档的 PDF/Word 解析、多轮历史摘要压缩。
+
+### 护理助手回答方式（2026-12-03 更新）
+
+先检索已发布文档，结合模型通用知识回答；无相关文档时提供通用护理知识。
+引用文档的内容标注编号，页面可查看标题、版本、章节与原文片段，通用知识明确区分。
+机构业务数据仍必须走 Java 授权查询，不由模型补造。来源标记和检索降级提示随历史保存。
+
+### 护理知识库维护（2026-12-04）
+
+管理员或护理主管登录后进入「知识库」。用「上传文档」多选 UTF-8 的 Markdown/TXT，也可粘贴正文。
+打开文档后用「编辑正文」保存新版本。索引成功后自动发布，失败可在「版本管理」中查看并重试。
+AI 服务启动后补齐缺失索引、继续未完成的任务，并清理已删除或退役版本的向量。
+在「版本管理」中可以删除单份文档及其所有版本。
+
+### 代码与遗留数据清理（2026-12-04）
+
+移除已退出调用链的前端辅助逻辑、Java 死代码、未使用依赖和 Python 空包占位；现用页面、CSS、动画和 3D 源码未改。演示数据入口增加已有档案保护，避免重复追加明细。清理范围、实际测试结果及保留的数据见 [清理验收记录](docs/quality/21-unused-code-cleanup.md)。

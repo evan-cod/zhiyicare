@@ -1,6 +1,8 @@
 # AI 服务：infrastructure/llm
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
+已实现 `chat_client.py`（OpenAI 兼容对话调用与流式正文）和 `embedding_client.py`（批量文本嵌入）。直接使用 OpenAI SDK，不使用 LangChain 模型封装。
+
+下列为早期规划文件，尚未实现。
 
 | 计划文件 | 职责 |
 |---|---|

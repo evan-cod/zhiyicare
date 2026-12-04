@@ -1,7 +1,3 @@
-# 知识库管理页面
+# 旧知识库页面
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
-|---|---|
-| `KnowledgeListPage.vue` | 文档上传、导入进度、版本发布和下线 |
+旧 `KnowledgePage.vue` 已由 `src/ui/pages/knowledge/KnowledgeView.vue` 替代。目录、阅读、上传、编辑和版本管理行为由 `features/knowledge/composables/` 保留并测试，本目录不再包含旧 Element Plus 页面。

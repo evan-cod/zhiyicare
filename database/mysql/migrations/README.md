@@ -1,6 +1,8 @@
 # MySQL 版本迁移计划
 
-计划文件（尚无 SQL）：
+当前可执行迁移唯一来源：[`services/business-api/src/main/resources/db/migration/`](../../../services/business-api/src/main/resources/db/migration/)，已实现 V1–V9。本目录仅保留迁移设计说明，没有重复 SQL。
+
+下列是骨架阶段的历史命名计划，不作为新迁移的文件名或版本依据：
 
 1. V001__identity_and_audit.sql：账号、角色权限、审计。
 2. V002__residents_and_assignments.sql：档案、分配、评估模板与记录。

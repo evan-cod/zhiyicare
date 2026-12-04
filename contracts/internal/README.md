@@ -11,21 +11,22 @@
 | GET /report-jobs/{jobId}/result | 完整结构化结果、resultVersion、resultDigest；只有终态可读结果 |
 | POST /report-jobs/{jobId}/cancel | 协作式取消；重复调用幂等 |
 | POST/GET /conversations | 受授权用户的会话创建和列表 |
+| GET /conversations/assistant | 返回助手名称、用途说明和配置中的对话模型标识，供 Java 授权后展示 |
 | GET /conversations/{id}/messages | 所有者校验后的分页历史 |
 | DELETE /conversations/{id} | 所有者校验后软删除 |
 | POST /conversations/{id}/messages/stream | 受信 userContext、clientRequestId、question；输出 SSE |
 | GET /conversations/{id}/requests/{clientRequestId} | 用户请求持久状态和最终消息 ID |
-| POST /knowledge-jobs | documentId、documentVersion、sourceFileIds、embeddingProfile、idempotencyKey |
-| GET /knowledge-jobs/{jobId} | 导入状态、chunk 数、错误与 readyVersion |
-| POST /knowledge-versions/{versionId}/retire | 版本逻辑失效，后台按策略清理索引；不立刻破坏仍需追溯的引用 |
 
 ## Python → Java（/internal/v1）
 
 | 方法与路径 | 内容 / 行为 |
 |---|---|
 | POST /ai/report-events | 持久化终态回调；eventId 去重、attempt/revision 防旧结果覆盖 |
-| POST /ai/knowledge-events | 导入完成/失败回调；更新版本 READY/FAILED，不自动发布 |
 | GET /ai/files/{fileId}/content | 校验 jobGrant、业务归属和不可变文件版本；返回二进制及摘要；拒绝任意 URL 抓取 |
+| GET /ai/knowledge/index-plan | 返回待处理版本及应保留索引的版本，含 versionId、documentId、versionNo、ingestStatus、chunkCount、embeddingProfile。 |
+| GET /ai/knowledge/versions/{id}/source | 返回不可变的文本或文件引用。 |
+| POST /ai/knowledge/versions/{id}/started | 将可处理的待导入版本标记为 RUNNING，返回 accepted。 |
+| POST /ai/knowledge/versions/{id}/ingested；POST /ai/knowledge/versions/{id}/ingest-failed | 报告索引结果。成功回传 chunkCount、embeddingModel、embeddingProfile，返回 accepted；符合自动发布条件时在同一事务内切换版本。删除、退役或取消后的成功报告返回 accepted=false。 |
 | GET /ai/knowledge/published-versions | 返回当前可检索的发布文档/版本，含权限和版本号 |
 | POST /ai/tools/dashboard | 只读统计查询；权限范围来自当前用户委托 |
 | POST /ai/tools/resident | 只读老人概况，字段白名单 |
@@ -41,3 +42,16 @@
 内部调用定义连接、读取、整体超时；只重试幂等操作，且设上限、退避与抖动。SSE 断开不透明重放模型生成。前端收到依赖错误时展示可重试状态。
 
 健康检查建议 `/health/live` 和 `/health/ready`，仅内部暴露。依赖检查区分核心就绪与 AI 能力降级，避免因模型短暂不可用导致普通业务被整体摘除。
+
+### 问答来源元数据（2026-12-03）
+
+Python 在 Mongo 助手消息中保存并由历史接口返回 `answerSource`、`retrievalStatus`、
+`warnings` 和引用 `sourceIndex`，Java 仅做授权与透传。SSE 同步返回这些字段，详见
+`contracts/events/README.md`。无 MySQL 表结构变更。
+
+### 知识索引维护
+
+Python AI 服务启动后先从 Java 读取索引计划，并周期对账。Java 保存导入状态和正文，
+中断的 PENDING / RUNNING 任务重启后继续处理。已就绪的版本仅在索引缺失、数量不符
+或配置的嵌入模型变化时重建。已退役和已删除版本的向量自动清理；拉取计划失败时
+保留现有向量。只有 MySQL 当前发布的版本可检索。

@@ -3,6 +3,7 @@ package com.hexiao.zhiyiyunhu.platform.ai;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -40,14 +41,17 @@ public class AiStreamProxy {
     }
 
     /** 在独立线程转发，不占用请求线程。 */
-    public void proxy(String path, Object body, SseEmitter emitter) {
-        Thread worker = new Thread(() -> doProxy(path, body, emitter), "ai-sse-proxy");
+    public void proxy(String path, Object body, SseEmitter emitter, Runnable onDone) {
+        Thread worker = new Thread(() -> doProxy(path, body, emitter, onDone), "ai-sse-proxy");
         worker.setDaemon(true);
+        emitter.onTimeout(worker::interrupt);
+        emitter.onError(error -> worker.interrupt());
         worker.start();
     }
 
-    private void doProxy(String path, Object body, SseEmitter emitter) {
+    private void doProxy(String path, Object body, SseEmitter emitter, Runnable onDone) {
         HttpRequest request;
+        Frame frame = new Frame();
         try {
             request = HttpRequest.newBuilder()
                     .uri(URI.create(properties.baseUrl() + path))
@@ -64,26 +68,31 @@ public class AiStreamProxy {
 
         try {
             HttpResponse<Stream<String>> response = http.send(request, HttpResponse.BodyHandlers.ofLines());
-            if (response.statusCode() >= 400) {
-                String detail = response.body().reduce("", (a, b) -> a + b);
-                fail(emitter, response.statusCode() == 409 ? "CONVERSATION_BUSY" : "UPSTREAM_FAILURE",
-                        extractMessage(detail));
-                return;
+            try (Stream<String> lines = response.body()) {
+                if (response.statusCode() >= 400) {
+                    String detail = lines.reduce("", (a, b) -> a + b);
+                    fail(emitter, response.statusCode() == 409 ? "CONVERSATION_BUSY" : "UPSTREAM_FAILURE",
+                            extractMessage(detail));
+                    return;
+                }
+                var iterator = lines.iterator();
+                while (iterator.hasNext()) {
+                    frame.accept(iterator.next(), emitter);
+                }
+                frame.flush(emitter);
             }
-            Frame frame = new Frame();
-            var iterator = response.body().iterator();
-            while (iterator.hasNext()) {
-                frame.accept(iterator.next(), emitter);
-            }
-            frame.flush(emitter);
             emitter.complete();
         } catch (ClientGone e) {
             log.debug("浏览器已断开，停止读取上游");
-        } catch (IOException | InterruptedException e) {
+        } catch (IOException | UncheckedIOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
             fail(emitter, "UPSTREAM_FAILURE", "AI 服务连接中断");
+        } finally {
+            if (frame.completed) {
+                onDone.run();
+            }
         }
     }
 
@@ -91,6 +100,7 @@ public class AiStreamProxy {
     private static final class Frame {
         private final StringBuilder data = new StringBuilder();
         private String event = "message";
+        private boolean completed;
 
         void accept(String line, SseEmitter emitter) {
             if (line == null) {
@@ -120,6 +130,7 @@ public class AiStreamProxy {
             if (data.length() == 0 && "message".equals(event)) {
                 return;
             }
+            completed |= "done".equals(event);
             send(emitter, event, data.toString());
             data.setLength(0);
             event = "message";
@@ -127,11 +138,9 @@ public class AiStreamProxy {
 
         private void send(SseEmitter emitter, String name, String payload) {
             try {
-                SseEmitter.SseEventBuilder builder = SseEmitter.event().data(payload);
-                if (name != null) {
-                    builder.name(name);
-                }
-                emitter.send(builder);
+                emitter.send(name == null
+                        ? SseEmitter.event().comment(payload)
+                        : SseEmitter.event().name(name).data(payload));
             } catch (Exception e) {
                 throw new ClientGone(e);
             }

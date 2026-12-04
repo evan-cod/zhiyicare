@@ -1,9 +1,9 @@
 # 前端基础：shared/api
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
+| 文件 | 职责 |
+| --- | --- |
+| [http.ts](http.ts) | 同源 HTTP 请求、会话、CSRF 和错误处理 |
+| [careTasks.ts](careTasks.ts) | 跨页面复用的护理任务请求和类型，含既有记录更正接口适配 |
+| [residents.ts](residents.ts) | 跨页面复用的老人档案请求和类型 |
 
-| 计划文件 | 职责 |
-|---|---|
-| `client.ts` | 会话、CSRF、超时和错误 |
-| `errors.ts` | 错误码到用户消息的映射 |
-| `pagination.ts` | 统一分页类型 |
+分页响应共用 [PageResult](../types/index.ts)。

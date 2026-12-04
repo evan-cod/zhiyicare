@@ -2,6 +2,7 @@ package com.hexiao.zhiyiyunhu.modules.aichat.controller;
 
 import com.hexiao.zhiyiyunhu.modules.aichat.application.ChatService;
 import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.AskRequest;
+import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.AssistantProfile;
 import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.ConversationView;
 import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.CreateConversationRequest;
 import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.MessageView;
@@ -41,6 +42,12 @@ public class ChatController {
         return ApiResponse.of(chatService.list(user));
     }
 
+    @GetMapping("/assistant")
+    public ApiResponse<AssistantProfile> assistantProfile() {
+        permissions.requirePermission("ai:chat");
+        return ApiResponse.of(chatService.assistantProfile());
+    }
+
     @PostMapping
     public ApiResponse<Map<String, Long>> create(@Valid @RequestBody(required = false) CreateConversationRequest request) {
         CurrentUserView user = permissions.requirePermission("ai:chat");
@@ -75,8 +82,8 @@ public class ChatController {
                 "clientRequestId", request.clientRequestId(),
                 "question", request.question().trim(),
                 "userContext", chatService.userContext(user));
-        proxy.proxy("/internal/v1/conversations/" + id + "/messages/stream", body, emitter);
-        emitter.onCompletion(() -> chatService.touch(id));
+        proxy.proxy("/internal/v1/conversations/" + id + "/messages/stream", body, emitter,
+                () -> chatService.touch(id));
         return emitter;
     }
 }

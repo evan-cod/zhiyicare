@@ -2,7 +2,6 @@ package com.hexiao.zhiyiyunhu.platform.redis;
 
 import com.hexiao.zhiyiyunhu.modules.dashboard.application.DashboardService;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 

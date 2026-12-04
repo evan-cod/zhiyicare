@@ -6,3 +6,5 @@
 |---|---|
 | `CareTaskDeduplicationTest.java` | 业务键和状态迁移 |
 | `ReportReviewPolicyTest.java` | 审核绑定结果版本 |
+
+- `KnowledgeContentTest`：正文读取权限、当前发布版限制、草稿预览、无文本附件与不存在版本。

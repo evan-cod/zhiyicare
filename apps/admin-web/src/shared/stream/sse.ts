@@ -23,6 +23,7 @@ export async function streamSse({ url, body, headers = {}, onEvent, signal }: St
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...headers },
     credentials: 'same-origin',
+    cache: 'no-store',
     body: JSON.stringify(body),
     signal
   })

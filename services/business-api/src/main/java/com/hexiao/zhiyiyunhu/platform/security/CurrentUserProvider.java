@@ -34,8 +34,4 @@ public class CurrentUserProvider {
     public CurrentUserView require() {
         return currentUser().orElseThrow(() -> new BusinessException(ErrorCode.AUTH_REQUIRED, "请先登录"));
     }
-
-    public Long requireId() {
-        return require().id();
-    }
 }

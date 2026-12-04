@@ -56,6 +56,16 @@ Java 健康检查与上述登录、读写业务测试。实测范围见
 
 ## 启动
 
+普通 Compose 的实际配置文件为 `deploy/compose/.env`；隔离验证脚本读取
+`.local/docker-verify.env`。`deploy/env/.env.example` 只是模板，不填写真实密钥。
+两种启动方式分别读取自己的配置文件，不会自动同步。
+
+配置文件中的 `MYSQL_ROOT_PASSWORD`、`REDIS_PASSWORD` 为对应部署的数据库口令，
+`ZYAI_LLM_API_KEY` 为模型密钥；`ZYAI_EMBEDDING_API_KEY` 不填时复用模型密钥。
+`ZYAI_SERVICE_TOKEN` 是自定义的内部认证令牌，Compose 会把同一值传给 Java 与 Python。
+Java 在容器内通过 `http://ai-service:8001` 访问 AI 服务。
+已有数据库卷的密码不会随配置文件自动修改，请保留原密码。
+
 ```bash
 cd deploy/compose
 cp ../env/.env.example .env
@@ -68,6 +78,13 @@ curl http://127.0.0.1:8080/health
 `supervisor / Super@123456`、`caregiver / Care@123456`、`admin / Admin@123456`。
 
 ## 持久化
+
+MongoDB 认证配置：在所用的本地环境文件中填写 `MONGO_INITDB_ROOT_USERNAME`
+（默认 `root`）与 `MONGO_INITDB_ROOT_PASSWORD`。Compose 将凭据同步到 MongoDB
+与 AI 服务连接地址（认证库 `admin`）。连接地址中的用户名和密码若含特殊字符，
+需要使用 URL 编码，不能直接拼接原始特殊字符。
+初始化变量只为全新数据卷创建账号；已有数据卷应先通过 MongoDB 创建用户或修改密码，
+再同步环境文件并重建 MongoDB、AI 容器，不能只修改环境文件。
 
 `mysql-data`、`redis-data`、`app-files` 三个具名卷分别保存数据库、会话与缓存、业务文件。
 `docker compose down`（不带 `-v`）重建容器后数据保留；`down -v` 会清空数据。

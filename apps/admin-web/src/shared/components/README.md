@@ -1,10 +1,5 @@
-# 前端基础：shared/components
+# 历史共享视觉组件目录
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
+旧 `AppLogo.vue`、`ZyIcon.vue`、`StatusBadge.vue` 等展示组件已删除，本目录不再存放运行时代码。
 
-| 计划文件 | 职责 |
-|---|---|
-| `PermissionButton.vue` | 权限提示 |
-| `FileUpload.vue` | 文件类型/大小预检，服务端再次验证 |
-| `EmptyState.vue` | 无数据/无权/失败的区分 |
-| `SourceReference.vue` | 授权来源定位 |
+当前共享视觉组件统一位于 `src/ui/components/`：内联 SVG 图标、状态标签、弹窗、抽屉、toast 与应用外壳。`shared/**` 仅保留 API、流式传输、类型、常量与安全工具。

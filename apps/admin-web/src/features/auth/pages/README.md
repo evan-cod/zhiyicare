@@ -1,7 +1,3 @@
-# 登录与会话页面
+# 历史登录页面目录
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
-|---|---|
-| `LoginPage.vue` | 登录、退出、恢复当前身份 |
+旧登录页面已删除，本目录不再包含运行时代码。当前页面为 `src/ui/pages/auth/LoginPage.vue`，认证与回跳由 `features/auth/composables/useLogin.ts` 提供。

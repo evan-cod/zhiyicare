@@ -15,12 +15,16 @@ public final class ChatDtos {
     public record ConversationView(Long id, String title, Integer messageCount, String updatedAt) {
     }
 
+    public record AssistantProfile(String name, String description, String model) {
+    }
+
     public record MessageView(String messageId, String role, String content,
-                              List<CitationView> citations, String createdAt) {
+                              List<CitationView> citations, String createdAt,
+                              String answerSource, String retrievalStatus, List<String> warnings) {
     }
 
     public record CitationView(Long documentId, String documentTitle, Integer documentVersion,
-                               String section, String chunkId, String snippet) {
+                               String section, String chunkId, String snippet, Integer sourceIndex) {
     }
 
     public record AskRequest(@NotBlank @Size(max = 2000) String question,

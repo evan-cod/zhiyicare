@@ -6,5 +6,6 @@
 |---|---|
 | `report_jobs.py` | 提交、进度、结果与取消 |
 | `conversations.py` | 会话 CRUD、流式消息与请求状态 |
-| `knowledge_jobs.py` | 文档导入进度与下线 |
 | `health.py` | 存活、就绪和能力降级 |
+
+知识索引由 `application/knowledge_ingest.py` 从 Java 领取并对账。

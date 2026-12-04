@@ -1,7 +1,7 @@
 """问答图节点。
 
 每一步只做一件事，失败路径显式返回并写入 warnings，
-不把"检索为空"伪装成"有答案"。
+区分文档依据、通用知识和授权业务结果，不把检索故障伪装成无匹配。
 """
 
 from __future__ import annotations
@@ -10,9 +10,12 @@ import json
 import logging
 import re
 
+from langgraph.types import StreamWriter
+
 from zhiyi_ai.application.dependencies import Container
 from zhiyi_ai.graphs.chat.policies import (
-    BLOCKED_PATTERNS, MAX_TOOL_CALLS, MIN_RETRIEVAL_SCORE, SYSTEM_PROMPT,
+    ASSISTANT_DESCRIPTION, ASSISTANT_NAME, BLOCKED_PATTERNS, MAX_QUESTION_CHARS,
+    MAX_TOOL_CALLS, MIN_RETRIEVAL_SCORE, SYSTEM_PROMPT,
 )
 from zhiyi_ai.graphs.chat.state import ChatState, Citation
 from zhiyi_ai.infrastructure.llm.chat_client import ChatMessage, LlmUnavailable
@@ -25,20 +28,29 @@ _ROUTE_PROMPT = """判断用户问题需要哪类资料，只输出一个词。
 knowledge：询问护理操作规范、流程、注意事项、标准做法（"怎么做""要注意什么""规范是什么"）。
 business：询问具体的机构数据——某位老人的档案信息、当前任务数量与进度、床位占用、统计数字。
 mixed：既要操作规范，又要具体数据。
-unsupported：与养老护理完全无关（天气、闲聊、编程、新闻等）。
+unsupported：与养老护理完全无关（天气、编程、新闻等）。
 
 判据：问题里出现具体老人姓名并问其信息、或问"还剩多少/完成了几项/有多少人"→ business。
 问题问"应该怎么做/如何操作/有哪些要求"→ knowledge。
+有问候、感谢等前缀时，按后面实际问的内容分类。护理对话中的简短追问仍属于护理问题。
 
 问题：{question}"""
+
+_GREETING = r"(?:你好|您好|哈[啰喽]|嗨|在吗|早上好|早安|上午好|中午好|下午好|晚上好|晚安|hello|hi|hey)(?:呀|啊|哇)*"
+_THANKS = r"(?:谢谢(?:你|您|啦|啊|呀)?|感谢(?:你|您|帮忙|解答)?|辛苦了|多谢|thanks|thank you)"
+_INTRO = (
+    r"(?:请问)?你(?:是谁|是做什么的|是(?:什么|哪个|哪种)助手|叫什么(?:名字)?|"
+    r"能(?:做什么|帮我(?:做)?什么|帮我吗))(?:啊|呀|呢|吗)?|"
+    r"(?:请)?(?:做个)?自我介绍(?:一下)?|(?:请)?介绍一下(?:你(?:自己)?)"
+)
+_MODEL = r"(?:请问)?(?:你(?:是|用的是|用的|使用的是|使用的|基于|的模型是)?)?(?:什么|哪个|哪种)(?:大语言|大|语言)?模型(?:啊|呀|呢|吗)?|(?:请)?介绍一下(?:你的)?模型"
+_CITATION = re.compile(r"\[([0-9]+)\]")
+_OPEN_CITATION = re.compile(r"\[[0-9]*$")
 
 
 async def validate_context(state: ChatState, container: Container) -> ChatState:
     state.steps += 1
-    state.last_stage = "validate"
-    question = state.question.strip()
-    if len(question) > 2000:
-        state.question = question[:2000]
+    state.question = state.question.strip()[:MAX_QUESTION_CHARS]
     if not state.question:
         state.refused = True
         state.answer = "请输入具体问题。"
@@ -54,9 +66,13 @@ async def validate_context(state: ChatState, container: Container) -> ChatState:
 
 async def route_intent(state: ChatState, container: Container) -> ChatState:
     state.steps += 1
-    state.last_stage = "route"
     if state.refused:
         state.intent = "unsupported"
+        return state
+    if reply := _assistant_reply(state.question, container):
+        state.intent = "assistant"
+        state.answer_source = "ASSISTANT"
+        state.answer = reply
         return state
     try:
         raw = await container.chat.complete(
@@ -68,13 +84,25 @@ async def route_intent(state: ChatState, container: Container) -> ChatState:
         state.warnings.append("意图识别失败，按资料检索处理")
         state.intent = "knowledge"
         return state
-    logger.info("意图分类 question=%r raw=%r", state.question, raw.strip()[:80])
     state.intent = _normalize_intent(raw, state.question)
-    logger.info("意图结果 question=%r -> %s", state.question, state.intent)
     if state.intent == "unsupported":
         state.refused = True
-        state.answer = "这个问题与养老护理业务无关，我只回答护理规范与机构业务相关的内容。"
+        state.answer = "这个话题我帮不上忙。你可以问我日常照护怎么做，或者查询你有权限查看的护理任务和机构数据。"
     return state
+
+
+def _assistant_reply(question: str, container: Container) -> str:
+    text = question.strip(" \t\n，,。.!！?？～~、").lower()
+    if re.fullmatch(_GREETING, text):
+        return f"你好，我是{ASSISTANT_NAME}。{ASSISTANT_DESCRIPTION}今天想了解什么？"
+    if re.fullmatch(_THANKS, text):
+        return "不客气，有其他护理问题可以接着问我。"
+    text = re.sub(rf"^(?:{_GREETING}|{_THANKS})[\s，,。.!！?？、]+", "", text)
+    if re.fullmatch(_MODEL, text):
+        return f"我是{ASSISTANT_NAME}，当前使用的对话模型是 `{container.settings.llm_model}`。{ASSISTANT_DESCRIPTION}"
+    if re.fullmatch(_INTRO, text):
+        return f"我是{ASSISTANT_NAME}。{ASSISTANT_DESCRIPTION}"
+    return ""
 
 
 _VALID_INTENTS = ("knowledge", "business", "mixed", "unsupported")
@@ -91,26 +119,31 @@ def _normalize_intent(raw: str, question: str) -> str:
     return "knowledge"
 
 
-async def retrieve_knowledge(state: ChatState, container: Container) -> ChatState:
+async def retrieve_knowledge(state: ChatState, container: Container, writer: StreamWriter = lambda _: None) -> ChatState:
     state.steps += 1
-    state.last_stage = "retrieve"
     if state.refused:
         return state
-    published = await container.java.get("/internal/v1/ai/knowledge/published-versions")
-    version_map = {int(p["documentId"]): int(p["versionNo"]) for p in published}
-    if not version_map:
-        state.warnings.append("知识库中还没有已发布的护理规范")
-        return state
-    vector = (await container.embeddings.embed([state.question]))[0]
-    chunks = await _query_vectors(container, vector, version_map)
-    state.retrieved = [
-        Citation(document_id=c.document_id, document_title=c.document_title,
-                 document_version=c.document_version, section=c.section,
-                 chunk_id=c.chunk_id, snippet=c.text[:400], score=c.score)
-        for c in chunks if c.score >= MIN_RETRIEVAL_SCORE
-    ]
-    if not state.retrieved:
-        state.warnings.append("没有检索到与问题相关的护理规范")
+    writer({"event": "stage", "data": {"stage": "retrieve", "label": "正在查找护理资料"}})
+    try:
+        published = await container.java.get("/internal/v1/ai/knowledge/published-versions")
+        version_map = {int(p["documentId"]): int(p["versionNo"]) for p in published}
+        if not version_map:
+            state.retrieval_status = "EMPTY"
+            return state
+        vector = (await container.embeddings.embed([state.question]))[0]
+        chunks = await _query_vectors(container, vector, version_map)
+        state.retrieved = [
+            Citation(document_id=c.document_id, document_title=c.document_title,
+                     document_version=c.document_version, section=c.section,
+                     chunk_id=c.chunk_id, snippet=c.text, score=c.score)
+            for c in chunks if c.score >= MIN_RETRIEVAL_SCORE
+        ]
+        state.retrieval_status = "MATCHED" if state.retrieved else "EMPTY"
+    except Exception:
+        logger.exception("文档检索失败，降级为通用知识回答")
+        state.retrieved = []
+        state.retrieval_status = "UNAVAILABLE"
+        state.warnings.append("文档检索暂不可用，本次未使用本地文档依据")
     return state
 
 
@@ -121,14 +154,14 @@ async def _query_vectors(container, vector, version_map):
     )
 
 
-async def query_business(state: ChatState, container: Container) -> ChatState:
+async def query_business(state: ChatState, container: Container, writer: StreamWriter = lambda _: None) -> ChatState:
     state.steps += 1
-    state.last_stage = "business"
     if state.refused or state.intent not in {"business", "mixed"}:
         return state
     if state.tool_calls >= MAX_TOOL_CALLS:
         state.warnings.append("业务查询次数已达上限")
         return state
+    writer({"event": "stage", "data": {"stage": "business", "label": "正在查询业务数据"}})
 
     user_context = _user_context(state)
     # 工具选择同样由模型决定，但只从白名单里挑，参数经校验
@@ -184,49 +217,87 @@ def build_context(state: ChatState) -> str:
     return "\n\n".join(parts)
 
 
-async def compose_answer(state: ChatState, container: Container) -> ChatState:
+async def compose_answer(state: ChatState, container: Container, writer: StreamWriter = lambda _: None) -> ChatState:
     state.steps += 1
-    state.last_stage = "compose"
     if state.refused:
         return state
     context = build_context(state)
-    if not context:
-        state.answer = ("现有资料中找不到与该问题相关的内容。"
-                        "可以换一种说法，或请护理主管先补充发布相应的护理规范。")
-        state.refused = True
+    # 业务事实缺失不能交给模型猜测；混合问题仍可解释通用护理部分。
+    if state.intent == "business" and not state.tool_results:
+        state.answer = "暂时无法获取回答这个问题所需的授权业务数据，请稍后重试或到对应业务页面查看。"
+        state.answer_source = "UNAVAILABLE"
         return state
+    if not context:
+        context = "【资料状态】本次没有可引用的本地文档，请基于通用护理知识回答，不生成文档引用编号。"
+    if state.intent == "mixed" and not state.tool_results:
+        context += "\n【业务数据状态】未获取到授权业务数据。明确说明无法确认具体业务事实，仅回答可解释的护理知识部分。"
+    state.answer_source = "BUSINESS" if state.tool_results else "GENERAL"
 
     messages = [ChatMessage("system", SYSTEM_PROMPT)]
     for turn in state.history[-6:]:
         messages.append(ChatMessage(turn["role"], turn["content"]))
     messages.append(ChatMessage("user", f"{context}\n\n【问题】{state.question}"))
 
+    writer({"event": "stage", "data": {"stage": "compose", "label": "正在组织回答"}})
     chunks: list[str] = []
+    pending = ""
+    invalid_citation = False
+    allowed = {str(index) for index in range(1, len(state.retrieved) + 1)}
+
+    def emit(text: str) -> None:
+        nonlocal invalid_citation
+        clean = _CITATION.sub(lambda match: match[0] if match[1] in allowed else "", text)
+        invalid_citation |= clean != text
+        if clean:
+            chunks.append(clean)
+            writer({"event": "delta", "data": {"text": clean}})
+
     async for piece in container.chat.stream(messages):
         if piece.text:
-            chunks.append(piece.text)
-    state.answer = "".join(chunks).strip()
-    if not state.answer:
+            text = pending + piece.text
+            suffix = _OPEN_CITATION.search(text)
+            if suffix:
+                pending = suffix[0]
+                emit(text[:suffix.start()])
+            else:
+                pending = ""
+                emit(text)
+        if getattr(piece, "finish_reason", None) == "length":
+            state.finish_reason = "length"
+            state.warnings.append("回答达到长度上限，内容可能不完整，可缩小问题范围后继续提问")
+    emit(pending)
+    if invalid_citation:
+        state.warnings.append("回答中无对应文档的引用编号已移除")
+    state.answer = "".join(chunks)
+    if not state.answer.strip():
         state.answer = "未能生成回答，请稍后重试。"
         state.warnings.append("模型返回空内容")
+        state.answer_source = "UNAVAILABLE"
+        writer({"event": "delta", "data": {"text": state.answer}})
     return state
 
 
 async def validate_citations(state: ChatState, container: Container) -> ChatState:
     state.steps += 1
-    if state.refused or not state.retrieved:
+    if state.refused:
         state.citations = []
+        state.answer_source = "REFUSAL"
         return state
-    referenced = {int(n) for n in re.findall(r"\[(\d{1,2})\]", state.answer)}
-    valid = {i for i in referenced if 1 <= i <= len(state.retrieved)}
+    referenced = set(_CITATION.findall(state.answer))
+    valid = {str(i) for i in range(1, len(state.retrieved) + 1)} & referenced
     if referenced - valid:
-        state.warnings.append("回答引用了不存在的来源编号，已移除")
-    state.citations = [state.retrieved[i - 1] for i in sorted(valid)]
-    if state.retrieved and not state.citations:
-        state.warnings.append("回答未标注来源，请对照原文核对")
+        state.warnings.append("回答中无对应文档的引用编号已移除")
+        state.answer = _CITATION.sub(lambda m: m[0] if m[1] in valid else "", state.answer)
+    state.citations = [state.retrieved[i - 1] for i in sorted(map(int, valid))]
+    if state.citations:
+        state.answer_source = "DOCUMENT"
+    elif state.retrieved:
+        state.warnings.append("检索到候选文档，但本回答未引用；请按通用说明核对")
     return state
 
 
 async def finalize(state: ChatState, container: Container) -> ChatState:
     state.steps += 1
+    if state.refused:
+        state.answer_source = "REFUSAL"
     return state

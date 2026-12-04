@@ -5,19 +5,30 @@
 
 from __future__ import annotations
 
-import logging
+import asyncio
 import uuid
+from contextlib import aclosing
 
+from anyio import CancelScope
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from zhiyi_ai.application.chat_service import (
-    ConversationBusy, DuplicateRequest, begin_request, encode_sse, load_history, stream_answer,
+    ConversationBusy, DuplicateRequest, begin_request, encode_sse, stream_answer,
 )
 from zhiyi_ai.application.dependencies import get_container
+from zhiyi_ai.graphs.chat.policies import ASSISTANT_DESCRIPTION, ASSISTANT_NAME
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/internal/v1", tags=["chat"])
+
+
+@router.get("/conversations/assistant")
+async def assistant_profile():
+    return {
+        "name": ASSISTANT_NAME,
+        "description": ASSISTANT_DESCRIPTION,
+        "model": get_container().settings.llm_model,
+    }
 
 
 @router.post("/conversations")
@@ -47,14 +58,17 @@ async def list_messages(conversation_id: str, ownerUserId: int, limit: int = 50)
     if not conversation or conversation.get("ownerUserId") != ownerUserId:
         raise HTTPException(status_code=404, detail="会话不存在")
     cursor = container.mongo.messages.find({"conversationId": conversation_id}) \
-        .sort("createdAt", 1).limit(limit)
+        .sort([("createdAt", -1), ("_id", -1)]).limit(limit)
     messages = []
-    for row in await cursor.to_list(length=limit):
+    for row in reversed(await cursor.to_list(length=limit)):
         messages.append({
             "messageId": row.get("messageId"),
             "role": row.get("role"),
             "content": row.get("content"),
             "citations": row.get("citations", []),
+            "answerSource": row.get("answerSource"),
+            "retrievalStatus": row.get("retrievalStatus"),
+            "warnings": row.get("warnings", []),
             "createdAt": row.get("createdAt").isoformat() if row.get("createdAt") else None,
         })
     return {"items": messages}
@@ -81,13 +95,26 @@ async def stream(conversation_id: str, body: dict):
     except DuplicateRequest as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    history = await load_history(container, conversation_id,
-                                 container.settings.conversation_history_turns)
-
     async def generator():
-        async for event in stream_answer(container, conversation_id, client_request_id, owner_id,
-                                         question, user_context, history):
-            yield encode_sse(event)
+        async with aclosing(stream_answer(container, conversation_id, client_request_id, owner_id,
+                                         question, user_context)) as events:
+            # Servlet 需要尝试写入才能感知浏览器断开，模型等待期间也要保活。
+            pending = asyncio.ensure_future(anext(events))
+            try:
+                while True:
+                    done, _ = await asyncio.wait({pending}, timeout=2)
+                    if not done:
+                        yield ": ping\n\n"
+                        continue
+                    event = pending.result()
+                    yield encode_sse(event)
+                    pending = asyncio.ensure_future(anext(events))
+            except StopAsyncIteration:
+                pass
+            finally:
+                pending.cancel()
+                with CancelScope(shield=True):
+                    await asyncio.gather(pending, return_exceptions=True)
 
     return StreamingResponse(generator(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

@@ -13,3 +13,14 @@
 - src/test：单元、数据库集成、权限与内部接口测试。
 
 不将数据库实体直接序列化给前端；禁止 controller 调 Mapper；所有敏感对象查找执行数据范围校验。业务和提交记录使用同一 MySQL 本地事务。
+
+## 2026-12-04 无用代码清理
+
+移除了未使用的 Lombok 依赖与注解处理器配置、11 个无用 import、2 个闲置日期格式常量，
+以及无调用的 `ReportService.readMetrics` 和 `PageQuery.offset`。分页仍使用 MyBatis-Plus 的
+`Page`，报告指标的有效反序列化仍在 `AiServiceReportSubmission`。
+
+Spring/MyBatis 扫描注册、实体访问器、现有 HTTP 接口、数据库迁移及文件清理维护方法均保留。
+在 `maven:3.9-eclipse-temurin-17` 容器的临时目录内运行 `mvn -B test package`，
+143 个主代码文件编译成功、12 项单元测试通过，并成功生成 Spring Boot JAR。
+此次未连接业务数据库、未运行 `HealthIT` 或替换正在运行的服务。

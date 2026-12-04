@@ -61,7 +61,6 @@ public class CareTaskService {
 
     private static final Logger log = LoggerFactory.getLogger(CareTaskService.class);
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter SLOT = DateTimeFormatter.ofPattern("HH:mm");
     private static final Duration LOCK_WAIT = Duration.ofSeconds(3);
 

@@ -10,8 +10,4 @@ public record PageQuery(long page, long size) {
         long s = size == null || size < 1 ? 20 : Math.min(size, MAX_SIZE);
         return new PageQuery(p, s);
     }
-
-    public long offset() {
-        return (page - 1) * size;
-    }
 }

@@ -49,6 +49,8 @@ services:
       DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+      ZYHH_AI_BASE_URL: http://ai-service:8001
+      ZYHH_AI_SERVICE_TOKEN: ${ZYAI_SERVICE_TOKEN:-local-dev-service-token}
       ZYHH_SEED_ENABLED: ${ZYHH_SEED_ENABLED:-true}
       ZYHH_SESSION_SECURE: ${ZYHH_SESSION_SECURE:-false}
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
@@ -65,10 +67,13 @@ services:
   mongodb:
     image: mongo:7.0
     restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?请在 .env 中设置}
     volumes:
       - mongo-data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD-SHELL", "mongosh --quiet --username \"$$MONGO_INITDB_ROOT_USERNAME\" --password \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval 'db.adminCommand({listDatabases:1,nameOnly:true}).ok'"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -84,7 +89,7 @@ services:
       ZYAI_EMBEDDING_API_KEY: ${ZYAI_EMBEDDING_API_KEY:-${ZYAI_LLM_API_KEY}}
       ZYAI_LLM_MODEL: ${ZYAI_LLM_MODEL:-qwen4-max}
       ZYAI_EMBEDDING_MODEL: ${ZYAI_EMBEDDING_MODEL:-text-embedding-v4}
-      ZYAI_MONGO_URI: mongodb://mongodb:27017
+      ZYAI_MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-root}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
       ZYAI_CHROMA_PATH: /app/data/chroma
       ZYAI_JAVA_BASE_URL: http://business-api:8080
       ZYAI_JAVA_SERVICE_TOKEN: ${ZYAI_SERVICE_TOKEN:-local-dev-service-token}

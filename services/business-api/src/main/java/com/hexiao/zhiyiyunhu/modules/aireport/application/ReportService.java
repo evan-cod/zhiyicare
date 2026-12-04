@@ -2,7 +2,6 @@ package com.hexiao.zhiyiyunhu.modules.aireport.application;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hexiao.zhiyiyunhu.modules.aireport.domain.AiReport;
 import com.hexiao.zhiyiyunhu.modules.aireport.domain.IntegrationSubmission;
@@ -393,14 +392,4 @@ public class ReportService {
         }
     }
 
-    @SuppressWarnings("unused")
-    private List<MetricInput> readMetrics(String json) {
-        if (json == null || json.isBlank()) return List.of();
-        try {
-            return objectMapper.readValue(json, new TypeReference<>() {
-            });
-        } catch (Exception e) {
-            return List.of();
-        }
-    }
 }

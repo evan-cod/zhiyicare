@@ -32,7 +32,7 @@ class ChatState:
     history: list[dict[str, str]] = field(default_factory=list)
 
     # 路由
-    intent: str = "unsupported"  # knowledge / business / mixed / unsupported
+    intent: str = "unsupported"  # assistant / knowledge / business / mixed / unsupported
 
     # 中间结果
     retrieved: list[Citation] = field(default_factory=list)
@@ -44,6 +44,7 @@ class ChatState:
     answer: str = ""
     citations: list[Citation] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    finish_reason: str = "stop"
+    answer_source: str = "GENERAL"
+    retrieval_status: str = "NOT_REQUESTED"
     refused: bool = False
-    # 最近执行的节点名，供流式进度提示使用
-    last_stage: str = ""

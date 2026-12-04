@@ -26,6 +26,7 @@ public class KnowledgeVersion {
     private String embeddingModel;
     private String embeddingProfile;
     private String errorMessage;
+    private Boolean autoPublish;
     private Long createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime readyAt;
@@ -52,6 +53,8 @@ public class KnowledgeVersion {
     public void setEmbeddingModel(String embeddingModel) { this.embeddingModel = embeddingModel; }
     public String getEmbeddingProfile() { return embeddingProfile; }
     public void setEmbeddingProfile(String embeddingProfile) { this.embeddingProfile = embeddingProfile; }
+    public Boolean getAutoPublish() { return autoPublish; }
+    public void setAutoPublish(Boolean autoPublish) { this.autoPublish = autoPublish; }
     public String getErrorMessage() { return errorMessage; }
     public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
     public Long getCreatedBy() { return createdBy; }

@@ -1,11 +1,9 @@
 package com.hexiao.zhiyiyunhu.modules.identity.infrastructure;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.hexiao.zhiyiyunhu.modules.identity.domain.SysPermission;
 import com.hexiao.zhiyiyunhu.modules.identity.domain.SysRole;
 import com.hexiao.zhiyiyunhu.modules.identity.domain.SysUser;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

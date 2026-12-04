@@ -11,14 +11,11 @@ dependencies = [
     "httpx>=0.28,<0.29",
     "openai>=1.59,<2",
     "langchain-core>=0.3.29,<0.4",
-    "langchain-openai>=0.3.0,<0.4",
     "langgraph>=0.2.60,<0.3",
     "chromadb>=0.6,<0.7",
     "pymongo>=4.10,<5",
-    "python-multipart>=0.0.20",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-asyncio_mode = "auto"

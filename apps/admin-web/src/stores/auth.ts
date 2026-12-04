@@ -20,9 +20,7 @@ export const useAuthStore = defineStore('auth', {
     isAdmin: (s) => s.me?.roles.includes('ADMIN') ?? false,
     isCaregiver: (s) => s.me?.roles.includes('CAREGIVER') ?? false,
     homePath: (s) =>
-      s.me?.roles.includes('SUPERVISOR') ? '/dashboard'
-      : s.me?.roles.includes('CAREGIVER') ? '/my-tasks'
-      : '/system'
+      s.me?.roles.includes('SUPERVISOR') ? '/dashboard' : s.me?.roles.includes('CAREGIVER') ? '/my-tasks' : '/system'
   },
   actions: {
     async fetchMe() {

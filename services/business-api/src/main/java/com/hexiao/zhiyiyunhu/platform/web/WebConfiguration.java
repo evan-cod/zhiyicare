@@ -15,7 +15,6 @@ import org.springframework.context.annotation.Configuration;
 public class WebConfiguration {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE;
-    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'");
 
     @Bean
     public Jackson2ObjectMapperBuilderCustomizer jacksonCustomizer() {

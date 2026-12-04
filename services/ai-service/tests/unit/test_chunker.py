@@ -1,7 +1,7 @@
 """分块与意图归一化的单元测试。不依赖网络与数据库。"""
 
 from zhiyi_ai.graphs.chat.nodes import _normalize_intent
-from zhiyi_ai.parsers.chunker import chunk, normalize, split_blocks
+from zhiyi_ai.parsers.chunker import MAX_CHARS, chunk, normalize, split_blocks
 
 
 def test_split_blocks_respects_headings():
@@ -20,6 +20,13 @@ def test_long_paragraph_is_split_by_sentence():
     assert all(len(c.text) <= 760 for c in chunks)
     # 每个片段的 section 都保留，便于引用定位
     assert all(c.section == "长节" for c in chunks)
+
+
+def test_long_plain_text_line_is_bounded_even_without_sentence_delimiters():
+    text = "流程记录" * 1000
+    chunks = chunk(text)
+    assert all(len(item.text) <= MAX_CHARS for item in chunks)
+    assert "".join(item.text for item in chunks) == text
 
 
 def test_chunk_text_includes_section_header():

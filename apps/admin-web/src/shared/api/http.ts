@@ -14,15 +14,11 @@ export class ApiError extends Error {
     public requestId?: string
   ) {
     super(message)
+    this.name = 'ApiError'
   }
 }
 
-export interface ApiEnvelope<T> {
-  data: T
-  requestId: string
-}
-
-function readCookie(name: string): string | null {
+export function readCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'))
   return match ? decodeURIComponent(match[1]) : null
 }
@@ -33,7 +29,7 @@ let csrfReady: Promise<void> | null = null
 export async function ensureCsrf(): Promise<void> {
   if (readCookie('XSRF-TOKEN')) return
   if (!csrfReady) {
-    csrfReady = fetch('/api/v1/auth/csrf', { credentials: 'same-origin' })
+    csrfReady = fetch('/api/v1/auth/csrf', { credentials: 'same-origin', cache: 'no-store' })
       .then(() => undefined)
       .catch(() => undefined)
       .finally(() => {
@@ -41,6 +37,24 @@ export async function ensureCsrf(): Promise<void> {
       })
   }
   return csrfReady
+}
+
+/** 供 SSE 等自行发起的请求复用同一份 CSRF 头。 */
+export function csrfHeaders(): Record<string, string> {
+  const token = readCookie('XSRF-TOKEN')
+  return token ? { 'X-XSRF-TOKEN': token } : {}
+}
+
+/** 把非 2xx 响应转换成带业务错误码的 ApiError。 */
+export async function toApiError(response: Response, fallback: string): Promise<ApiError> {
+  const payload = await response.json().catch(() => null)
+  return new ApiError(
+    payload?.error?.code ?? 'UNKNOWN',
+    payload?.error?.message ?? `${fallback}（${response.status}）`,
+    response.status,
+    Boolean(payload?.error?.retryable),
+    payload?.requestId
+  )
 }
 
 interface RequestOptions {
@@ -66,10 +80,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
-  if (mutating) {
-    const token = readCookie('XSRF-TOKEN')
-    if (token) headers['X-XSRF-TOKEN'] = token
-  }
+  if (mutating) Object.assign(headers, csrfHeaders())
 
   let response: Response
   try {
@@ -77,6 +88,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       method,
       headers,
       credentials: 'same-origin',
+      // API 不使用浏览器缓存，包括旧代理配置留下的永久重定向。
+      cache: 'no-store',
       body: options.body === undefined ? undefined : JSON.stringify(options.body)
     })
   } catch {
@@ -108,9 +121,30 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   return (payload?.data ?? payload) as T
 }
 
+/** multipart 上传：与 JSON 请求共用 CSRF 与错误归一化。 */
+export async function upload<T>(path: string, form: FormData): Promise<T> {
+  await ensureCsrf()
+  let response: Response
+  try {
+    response = await fetch('/api/v1' + path, {
+      method: 'POST',
+      body: form,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: csrfHeaders()
+    })
+  } catch {
+    throw new ApiError('NETWORK_ERROR', '网络连接失败，请检查网络后重试', 0, true)
+  }
+  if (!response.ok) throw await toApiError(response, '上传失败')
+  const payload = await response.json().catch(() => null)
+  return (payload?.data ?? payload) as T
+}
+
 export const http = {
   get: <T>(path: string, query?: RequestOptions['query']) => request<T>(path, { query }),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body: body ?? {} }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body: body ?? {} }),
-  del: <T>(path: string) => request<T>(path, { method: 'DELETE' })
+  del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  upload
 }

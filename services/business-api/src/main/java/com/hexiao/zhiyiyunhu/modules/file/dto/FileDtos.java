@@ -1,6 +1,5 @@
 package com.hexiao.zhiyiyunhu.modules.file.dto;
 
-import java.util.List;
 
 public final class FileDtos {
 

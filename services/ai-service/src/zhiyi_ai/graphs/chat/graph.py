@@ -4,6 +4,7 @@
   validate_context → route_intent ─┬─ knowledge → retrieve → compose → cite
                                   ├─ business  → tools    → compose → cite
                                   ├─ mixed     → retrieve → tools → compose → cite
+                                  ├─ assistant → finalize
                                   └─ unsupported → finalize
 
 只使用 Node 与条件边，不引入另一套编排框架。
@@ -39,10 +40,6 @@ def _after_retrieve(state: ChatState) -> str:
     return "compose"
 
 
-def _after_business(state: ChatState) -> str:
-    return "compose"
-
-
 def build_graph(container: Container):
     graph = StateGraph(ChatState)
 
@@ -60,7 +57,7 @@ def build_graph(container: Container):
                                 {"retrieve": "retrieve", "business": "business", "finalize": "finalize"})
     graph.add_conditional_edges("retrieve", _after_retrieve,
                                 {"business": "business", "compose": "compose"})
-    graph.add_conditional_edges("business", _after_business, {"compose": "compose"})
+    graph.add_edge("business", "compose")
     graph.add_edge("compose", "cite")
     graph.add_edge("cite", "finalize")
     graph.add_edge("finalize", END)

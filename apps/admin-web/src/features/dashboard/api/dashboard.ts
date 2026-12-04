@@ -16,9 +16,21 @@ export interface Overview {
   caregiversCount: number
 }
 
-export interface TrendPoint { date: string; total: number; completed: number }
-export interface BedUsage { buildingId: number; buildingName: string; total: number; occupied: number }
-export interface Charts { taskTrend: TrendPoint[]; bedUsage: BedUsage[] }
+export interface TrendPoint {
+  date: string
+  total: number
+  completed: number
+}
+export interface BedUsage {
+  buildingId: number
+  buildingName: string
+  total: number
+  occupied: number
+}
+export interface Charts {
+  taskTrend: TrendPoint[]
+  bedUsage: BedUsage[]
+}
 
 export const dashboardApi = {
   overview: () => http.get<Overview>('/dashboard/overview'),

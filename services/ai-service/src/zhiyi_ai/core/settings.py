@@ -14,11 +14,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="ZYAI_", env_file=".env", extra="ignore")
 
-    # 服务
-    host: str = "0.0.0.0"
-    port: int = 8001
-    log_level: str = "INFO"
-
     # 供应商（OpenAI 兼容）
     llm_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
     llm_api_key: str = ""
@@ -45,16 +40,11 @@ class Settings(BaseSettings):
 
     # 编排
     retrieval_top_k: int = 5
-    retrieval_min_score: float = 0.25
-    max_graph_steps: int = 8
-    max_tool_calls: int = 3
     conversation_history_turns: int = 6
-    answer_max_tokens: int = 1200
+    answer_max_tokens: int = 4096
 
     # 作业
     report_concurrency: int = 2
-    job_lease_seconds: int = 90
-    job_scan_interval_seconds: int = 30
 
 
 @lru_cache

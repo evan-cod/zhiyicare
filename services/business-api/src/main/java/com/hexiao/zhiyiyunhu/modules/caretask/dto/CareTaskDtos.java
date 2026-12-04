@@ -3,7 +3,6 @@ package com.hexiao.zhiyiyunhu.modules.caretask.dto;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.List;
 
 public final class CareTaskDtos {
@@ -47,8 +46,5 @@ public final class CareTaskDtos {
     }
 
     public record RecordView(Long id, String action, String operatorName, String result, String note, String occurredAt) {
-    }
-
-    public record TaskQuery(String status, LocalDate date, Long residentId, Long assigneeId, Long page, Long size) {
     }
 }

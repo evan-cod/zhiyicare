@@ -33,7 +33,7 @@ JDK 17、Maven 3.9、Node 20+、Python 3.10+、MySQL 8.0、Redis 7.2、MongoDB 7
 ```bash
 # 1. 数据库
 mysql -uroot -e "CREATE DATABASE zhiyiyunhu CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
-# 表结构由 Flyway 在 Java 启动时自动迁移（V1–V8）
+# 表结构由 Flyway 在 Java 启动时自动迁移（V1–V9）
 
 # 2. Redis / MongoDB
 redis-server --port 6379
@@ -92,6 +92,18 @@ ZYAI_LLM_API_KEY=sk-... bash tools/ops/docker-verify.sh --profile ai up -d
 ```
 
 ---
+
+## 2026-12-03 问答行为更新
+
+护理知识问答现在优先使用已发布文档，并允许模型通用知识补充；无相关文档也生成通用护理回答。
+正文 `[n]` 对应可展开的文档标题、版本、章节与完整检索片段，通用知识补充明确区分。
+检索故障与无匹配分开提示；业务事实仍仅使用 Java 授权查询，失败时不能猜测。
+SSE 与历史消息新增可选来源、检索状态和 warnings，Mongo 保存、Java 透传；无需 MySQL 迁移。
+旧消息未记录来源时保留“历史回答”标记，不能推断为通用知识。具体契约见 `contracts/events/README.md`。
+
+2026-12-04，问候、致谢、助手用途及模型信息由护理助手直接回应。Java 授权返回当前部署的对话模型供页面展示。
+LangGraph 在生成正文时逐段发出 SSE，结束时校验引用并保存完整问答。页面显示生成进度、可停止接收，并在答案下方展示可展开的来源。
+本地 Docker 六服务健康。Chrome 在 1440 × 960 和 375 × 812 验证了问候与布局，真实模型回答在结束前可见多次增长，刷新后仍能查看问答和引用。还验证了停止后立即提问、未登录及管理员助手资料访问限制。停止时的部分回答仅保留在当前页面。
 
 ## 3. 架构与关键设计决策
 
@@ -188,27 +200,36 @@ review_status:    NOT_READY → PENDING → CONFIRMED | REJECTED
 | `callbacks` | ✅ | `java_callbacks.py`（含重试） |
 | `tools` | ✅ | `business_tools.py`（白名单） |
 | `core` | ✅ | `settings.py` |
-| `jobs` `ports` `schemas` `prompts` `retrieval` `observability` | ❌ 空 | 只有 `__init__.py` |
+| `jobs` `ports` `schemas` `prompts` `retrieval` `observability` | ❌ 空 | 仅规划 README；未使用的空 `__init__.py` 已清理 |
 
-### 前端：`apps/admin-web`（约 3700 行）
+### 前端：`apps/admin-web`
+
+2026-12-04 按用户新提供的五张参考图再次**全站展示层清零重建**。历史展示文件未用作设计依据；删除并重建 `src/ui/**`，保留 feature API、类型、组合函数、认证和网络处理。`index.html` 仍是唯一 HTML 入口。
+
+- 视觉：雾蓝 `#BFDDF0`、玻璃蓝 `#88A8D9`、奶白 `#FBFAF4` 与墨黑；浅色主导航、紧凑业务卡片、原生表格与圆角表单。按最新可读性反馈将正文与辅助文字统一为标准黑色 `#000000`，标题、表头与关键数值加粗；操作蓝为 `#2168B0`，钴蓝 `#3080D8` 保留作装饰。原始七位雾蓝色值按用户意图归一。
+- AI：独立蓝白淡紫渐变、居中问候、磨砂输入框和黑色发送按钮；沿用主导航，会话历史放进抽屉。
+- 共享 UI：原生 dialog 弹窗/抽屉、状态标签、toast、内联 SVG 图标；忙碌关闭保护、键盘焦点归还、窄屏隐藏导航 inert。
+- 图表：HTML/CSS 七日任务柱状图、SVG 床位环图。移除未使用 ECharts 依赖与分包配置，不引入旧 UI 库。
+- 业务：沿用权限、CSRF、请求竞态防护、SSE、报告版本绑定。任务记录更正前端适配器补接已有契约，不改后端或数据库。
+- 验收：全站重建范围见 `docs/quality/14-frontend-mist-blue-rebuild.md`，随后可读性、信息密度和图表调整见 `docs/quality/15-frontend-readability-density.md`，标准黑色文字与粗体验收见 `docs/quality/16-frontend-black-text.md`；`06–13` 是历史记录。页面和组件职责见 `src/ui/**/README.md`。
 
 | feature | 状态 | 页面 |
 |---|---|---|
 | `auth` | ✅ | 登录 |
-| `dashboard` | ✅ | 首页统计 + ECharts |
+| `dashboard` | ✅ | 首页统计 + HTML/CSS/SVG 图表 |
 | `residents` | ✅ | 列表 + 详情 + 编辑弹窗 |
 | `beds` | ✅ | 床位布局 / 结构模式（管理员） |
 | `care-plans` | ✅ | 计划列表 + 新建 + 生成任务 |
 | `care-tasks` | ✅ | 我的任务 / 全机构任务 |
 | `reports` | ✅ | 列表 + 详情 + 审核 |
 | `ai-workbench` | ✅ | 流式问答 + 引用（marked + DOMPurify） |
-| `knowledge` | ✅ | 文档列表 + 版本发布 |
+| `knowledge` | ✅ | 批量上传、在线编辑、索引进度、版本发布与删除 |
 | `system` | ✅ | 管理员概览 |
 | `admissions` `assessments` `audit` | ❌ 空 | 无页面（入住操作在床位页完成） |
 
-### 数据库：8 个迁移（V1–V8）
+### 数据库：9 个迁移（V1–V9）
 
-identity / resident / facility+admission / care / idempotency+audit / file_object / ai_report / knowledge+chat。
+identity / resident / facility+admission / care / idempotency+audit / file_object / ai_report / knowledge+chat / knowledge_auto_publish。
 
 **规则**：已应用的迁移不可改写，只新增。
 
@@ -223,9 +244,11 @@ identity / resident / facility+admission / care / idempotency+audit / file_objec
 | `docs/quality/05-ai-pipeline.md` | AI 全链路 | 14 项浏览器 + 8 项报告 |
 
 单测：Java 7 项（`mvn test`），Python 14 项（`PYTHONPATH=src python3 -m pytest tests/unit`）。
-前端路由单测：`node --test apps/admin-web/tests/unit/router.test.mjs`。
+前端：2026-12-04 雾蓝重建后，21 个 Vitest 文件共 202 项测试、独立路由测试与生产构建通过。浏览器覆盖主管业务页面及表单、护理员本人任务、管理员系统概览和纯结构床位；真实发送两次护理助手问候并查看历史，完成流式回答与来源呈现检查。1440 × 960 桌面以及 390 × 844 的看板、档案与 AI 抽检无页面横向溢出。
 
-**重跑方式**：验证脚本在临时目录（未入库）。需要重建时按 `docs/quality/*.md` 里描述的场景重写，或用 README 的启动步骤手工验证。**没有 CI**。
+本轮没有在浏览器提交报告审核、执行护理任务或写入知识文档；当前知识库列表为空，护理员当天任务为空，不能据此声称这些写入链路完成端到端验收。相关状态与交互有单元测试。重复演示护理员分配记录只做去重摘要及显式提示，保留原始记录，未删库。详细命令、部署与边界见第 14 份质量记录。
+
+**重跑方式**：验证脚本在临时目录（未入库）。需要重建时按 `docs/quality/*.md` 里描述的场景重写，或用 README 的启动步骤手工验证。前端 CI 已入库（`.github/workflows/web.yml`），Java/Python/契约/镜像的 workflow 仍未建。
 
 ### 修复过的真实缺陷（接手时别再踩）
 
@@ -258,7 +281,7 @@ identity / resident / facility+admission / care / idempotency+audit / file_objec
    - 设计约束：OCR 失败必须产生 warning 或 NEEDS_INPUT，**不能编造数值**
 2. **SSE 断线恢复**：Python 已有 `chat_requests` 记录，但 Java 没暴露 `GET /requests/{clientRequestId}`。
    - 前端断线后应能查最终消息，而不是重复提交
-3. **知识文档文件型导入**：现在只支持粘贴纯文本。`knowledge_ingest.py` 已能读 `fileId`，缺 `.md/.txt` 之外的解析
+3. **知识文档扩展格式**：已支持前端上传 UTF-8 的 `.md/.txt`，PDF/Word 解析待实现。
 
 ### P1 — 完善业务闭环
 
@@ -338,3 +361,37 @@ identity / resident / facility+admission / care / idempotency+audit / file_objec
 - [ ] `ZYHH_SEED_ENABLED=false` 并删除演示账号
 - [ ] HTTPS 部署时设 `ZYHH_SESSION_SECURE=true`
 - [ ] 检查 `docs/03-decisions.md` 里所有「待业务确认」项
+
+### 本次问答补充验证入口
+
+`services/ai-service/tests/unit/test_chat_sources.py` 可用 unittest 运行；
+`apps/admin-web/tests/unit/chat-sources.test.ts` 使用 Vitest 验证引用展示与 HTML 安全。
+模型回答上限默认提高到 4096；`length` 终态会显示截断警告。
+
+## 2026-12-04 前端动效补充
+
+共享侧栏、路由、浮层、弹窗/抽屉、提示、图表与 AI 页面增加统一过渡，保留请求清理和焦点规则。21 文件 214 项测试、路由、格式、lint、构建通过；桌面/窄屏、减少动态效果及本地 web 部署验证见 `docs/quality/16-frontend-motion.md`。
+
+## 2026-12-04 护理助手滚动与输入区修订
+
+桌面对话改为固定工作区 + 单一消息滚动视口；输入框从欢迎态平滑下移并压缩到约 58px，多行输入自动增高且不遮挡回答。SSE 内容保留原文，展示层独立渐进输出；向上阅读/选文暂停跟随，显式回到底部恢复。详见 `docs/quality/18-ai-chat-interaction.md`。本轮不修改接口、业务权限、后端或数据库。
+
+## 2026-12-04 登录品牌与玻璃主视觉
+
+登录左侧采用 Three.js 医疗玻璃构图：解剖心脏、DNA 双螺旋、前景 ECG 光线和小胶囊。按用户最新要求移除最底部心跳说明与暂停动效按钮，前台可见时持续循环播放，扩大桌面主视觉占比但保持文字与表单可用；窄屏暂不纳入本轮验收。`ui/pages/auth/scene/anatomicalHeart.ts` 负责带起伏的连续不对称心室、厚玻璃圆唇开放血管和 10 条贴合曲面且逐渐收细的冠状血管；`careSculpture.ts` 负责 1.64 基础尺寸与细微双拍搏动、26 组成对 DNA 细杆的实例化绘制、光学材质、本地法线纹理与反射环境、镜头和资源释放。品牌使用用户选定的 A「柔弧 Z」字母标识 `BrandMark.vue`（深蓝 `#2466B3` / 浅蓝 `#84B9DE`、圆角线条），登录页与侧栏共用。
+
+渲染模块动态导入，不使用外部模型／贴图；保留离屏／后台停止持续渲染、重新可见后继续播放、静态回退、上下文重建和卸载清理。SVG 回退也使用 DNA、解剖心脏与 ECG 构图。没有 API、权限、数据库变化，不展示真实医疗数据。2026-12-04 22:09 最新代码的格式、lint、230 项测试、路由及构建通过；浏览器和本地部署状态见 `docs/quality/17-login-glass-visual.md`。
+
+## 2026-12-04 品牌方案确认
+
+用户从四款参考图中选择 A「柔弧 Z」。登录页与侧栏共用图标已更新并部署到本地 18080 入口；26 项登录／导航测试、构建及桌面／收起导航／窄屏登录品牌检查通过。范围与截图见 `docs/quality/19-brand-soft-z.md`。
+
+## 2026-12-04 登录右侧设计与桌面一屏布局
+
+右侧增加玻璃登录卡、欢迎装饰、密码显示切换、三色演示角色卡及职责预览，沿用 `useLogin` 认证和权限跳转；选中状态跟随当前凭据，加载中防重复提交。按用户后续要求，两侧面板改为随桌面窗口高度适配，主视觉占剩余高度，收紧标题／卡片／间距，720px 及以上已测桌面窗口完整一屏展示，含行内错误。用户明确无需考虑窄屏。三角色已在 5173 实际登录到对应首页；详细验证及交付边界见 `docs/quality/20-login-workspace-polish.md`。
+
+## 2026-12-04 无用代码与遗留数据清理
+
+前端移除 Element Plus 旧标签元数据、未调用的知识状态适配器及任务/首页辅助逻辑；保留的 32 个 UI 源文件 SHA-256 与清理前一致。Java 移除 Lombok 依赖、闲置 import/常量/内部方法。Python 移除未使用依赖、配置字段和 10 个空包占位，实际图策略和完整 OpenAPI 不变。演示数据脚本移除死函数，并按原注释补上已有演示档案时退出的保护。
+
+已备份并精确删除 Mongo 中退役知识导入实现的 7 条 `knowledge_ingestions` 记录；运行代码与当前源码均不再引用该集合。MySQL 未写入；发现的 50 条业务字段重复分配、8 条业务字段重复审核因带有不同记录时间而保留，待独立数据修复。实际页面、模型提示词、权限、公开接口和 V1–V9 迁移未变，未重建运行容器。测试和备份位置见 `docs/quality/21-unused-code-cleanup.md`。

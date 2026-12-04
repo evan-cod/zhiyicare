@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 
 MAX_CHARS = 700
-MIN_CHARS = 80
+MAX_HEADER_CHARS = 200
 
 
 @dataclass
@@ -63,11 +63,13 @@ def _split_long(section: str, body: str) -> list[tuple[str, str]]:
     for sentence in _SENTENCE.split(body):
         if not sentence:
             continue
-        if len(current) + len(sentence) > MAX_CHARS and len(current) >= MIN_CHARS:
+        if current and len(current) + len(sentence) > MAX_CHARS:
             pieces.append((section, current.strip()))
-            current = sentence
-        else:
-            current += sentence
+            current = ""
+        while len(sentence) > MAX_CHARS:
+            pieces.append((section, sentence[:MAX_CHARS].strip()))
+            sentence = sentence[MAX_CHARS:]
+        current += sentence
     if current.strip():
         pieces.append((section, current.strip()))
     return pieces
@@ -82,6 +84,6 @@ def chunk(text: str) -> list[Chunk]:
     for index, (section, body) in enumerate(expanded):
         if not body.strip():
             continue
-        header = f"【{section}】\n" if section else ""
+        header = f"【{section[:MAX_HEADER_CHARS]}】\n" if section else ""
         chunks.append(Chunk(chunk_index=index, section=section, text=header + body))
     return chunks

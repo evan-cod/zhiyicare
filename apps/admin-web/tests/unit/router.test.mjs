@@ -51,4 +51,6 @@ test('三角色首页、管理员回退与异常权限不循环', { timeout: 500
     assert.ok(isNavigationFailure(failure, NavigationFailureType.aborted))
     assert.equal(router.currentRoute.value.path, '/my-tasks')
   }
+  const reportRoute = router.getRoutes().find((route) => route.name === 'report-detail')
+  assert.equal(reportRoute.props.default({ params: { id: '608' } }).reportId, 608)
 })

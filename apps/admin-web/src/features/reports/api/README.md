@@ -1,8 +1,11 @@
 # 体检报告接口
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
+`reports.ts` 对应现有 public 契约，包含报告与输入/审核类型以及 `reportsApi`：
 
-| 计划文件 | 职责 |
-|---|---|
-| `index.ts` | 对应 contracts/public 的本模块 API |
-| `types.ts` | 请求/响应类型；从契约生成或校验 |
+- `list` / `get` / `create`：报告登记簿、详情和草稿创建。
+- `upload`：通过共享 `http.upload` 提交 `REPORT_INPUT` multipart；净室页面用原生文件 input 调用同一函数。
+- `saveInput` / `createRevision`：分别保存未锁定草稿和创建不可变的新输入版本。
+- `submit`：提交当前 revision 的一次分析尝试。
+- `review`：在查询参数中携带 `expectedRevision`、`expectedAttempt`、`expectedResultVersion`。
+
+本次净室 UI 重建未修改本目录 API 的函数签名、请求路径、载荷或响应类型。

@@ -1,6 +1,5 @@
 package com.hexiao.zhiyiyunhu.platform.web;
 
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;

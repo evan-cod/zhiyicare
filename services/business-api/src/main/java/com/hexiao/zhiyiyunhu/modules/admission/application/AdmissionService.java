@@ -10,7 +10,6 @@ import com.hexiao.zhiyiyunhu.modules.admission.dto.AdmissionDtos.BedOptions;
 import com.hexiao.zhiyiyunhu.modules.admission.infrastructure.ActiveResidencyMapper;
 import com.hexiao.zhiyiyunhu.modules.admission.infrastructure.AdmissionRecordMapper;
 import com.hexiao.zhiyiyunhu.modules.admission.infrastructure.BedTransferRecordMapper;
-import com.hexiao.zhiyiyunhu.modules.facility.api.BedOccupancyPort;
 import com.hexiao.zhiyiyunhu.modules.facility.api.FacilityApi;
 import com.hexiao.zhiyiyunhu.modules.facility.infrastructure.BedMapper;
 import com.hexiao.zhiyiyunhu.modules.resident.api.ResidentAccessApi;

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-SUPPORTED_TEXT = (".txt", ".md", ".csv")
-
 
 def extract_text(content: bytes, filename: str = "") -> str:
     for encoding in ("utf-8", "gb18030"):

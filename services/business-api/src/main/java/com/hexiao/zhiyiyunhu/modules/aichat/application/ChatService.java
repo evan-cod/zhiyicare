@@ -2,6 +2,7 @@ package com.hexiao.zhiyiyunhu.modules.aichat.application;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.AssistantProfile;
 import com.hexiao.zhiyiyunhu.modules.aichat.domain.ChatConversation;
 import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.CitationView;
 import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.ConversationView;
@@ -55,8 +56,7 @@ public class ChatService {
                     "ownerUserId", user.id(),
                     "title", conversation.getTitle()));
         } catch (RuntimeException e) {
-            // Python 侧建立失败不阻断：会话仍可在稍后提问时自动建立
-            conversation.setTitle(conversation.getTitle());
+            // 稍后提问时会自动补建 Python 侧会话。
         }
         return conversation.getId();
     }
@@ -69,6 +69,12 @@ public class ChatService {
                 .stream().map(c -> new ConversationView(c.getId(), c.getTitle(), c.getMessageCount(),
                         c.getUpdatedAt() == null ? null : c.getUpdatedAt().format(TS)))
                 .toList();
+    }
+
+    public AssistantProfile assistantProfile() {
+        JsonNode profile = aiClient.get("/internal/v1/conversations/assistant");
+        return new AssistantProfile(profile.path("name").asText(),
+                profile.path("description").asText(), profile.path("model").asText());
     }
 
     /** 会话在当前平台内的稳定标识：Java 自增 ID 映射为 Python 侧 uuid。 */
@@ -94,10 +100,14 @@ public class ChatService {
                 citations.add(new CitationView(citation.path("documentId").asLong(),
                         citation.path("documentTitle").asText(), citation.path("documentVersion").asInt(),
                         citation.path("section").asText(), citation.path("chunkId").asText(),
-                        citation.path("snippet").asText()));
+                        citation.path("snippet").asText(),
+                        citation.hasNonNull("sourceIndex") ? citation.path("sourceIndex").asInt() : null));
             }
+            List<String> warnings = new ArrayList<>();
+            node.path("warnings").forEach(w -> warnings.add(w.asText()));
             items.add(new MessageView(node.path("messageId").asText(), node.path("role").asText(),
-                    node.path("content").asText(), citations, node.path("createdAt").asText()));
+                    node.path("content").asText(), citations, node.path("createdAt").asText(),
+                    node.path("answerSource").asText(null), node.path("retrievalStatus").asText(null), warnings));
         }
         return items;
     }
@@ -116,23 +126,11 @@ public class ChatService {
 
     @Transactional
     public void touch(Long conversationId) {
-        ChatConversation conversation = conversationMapper.selectById(conversationId);
-        if (conversation != null) {
-            conversation.setMessageCount((conversation.getMessageCount() == null ? 0 : conversation.getMessageCount()) + 1);
-            conversationMapper.updateById(conversation);
-        }
-    }
-
-    public void rename(Long conversationId, CurrentUserView user, String title) {
-        ChatConversation conversation = conversationMapper.selectById(conversationId);
-        if (conversation == null || !conversation.getOwnerId().equals(user.id())) {
-            throw BusinessException.notFound("会话不存在");
-        }
-        if (title != null && !title.isBlank()) {
-            conversation.setTitle(title.trim().substring(0, Math.min(title.trim().length(), 200)));
-            conversation.setUpdatedAt(LocalDateTime.now());
-            conversationMapper.updateById(conversation);
-        }
+        conversationMapper.update(null, Wrappers.<ChatConversation>lambdaUpdate()
+                .eq(ChatConversation::getId, conversationId)
+                .eq(ChatConversation::getStatus, ChatConversation.ACTIVE)
+                .set(ChatConversation::getUpdatedAt, LocalDateTime.now())
+                .setSql("message_count = message_count + 1"));
     }
 
     @Transactional

@@ -27,3 +27,6 @@ htmlcov/
 # Sensitive runtime payloads; use synthetic fixtures only
 uploads/
 backups/
+
+# 本机开发工具状态（Claude Code 预览配置等）
+.claude/
