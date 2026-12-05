@@ -1,6 +1,7 @@
 # 智颐云护 · 智能养老机构管理平台
 
 服务机构：和孝养老服务有限公司。单机构、单仓库。
+项目已经部署并发布：https://zhiyi-care-preview.app.workbuddy.host/login?redirect=/dashboard?sharecode=MMNIONDMOM
 
 **四个部分都已实现可运行**：Java 业务服务（Spring Boot + MyBatis-Plus + Flyway）、
 Python AI 服务（FastAPI + LangGraph + Chroma + MongoDB）、Vue 管理端、Docker Compose 部署。
