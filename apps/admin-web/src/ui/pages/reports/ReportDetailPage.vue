@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { prefersReducedMotion, vSlidingSelection } from '@/ui/composables/interaction'
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useReportDetail, type ReportVersion } from '@/features/reports/composables/useReportDetail'
@@ -13,6 +14,9 @@ const props = defineProps<{ reportId: number }>(),
   auth = useAuthStore()
 const {
   report,
+  evidence,
+  evidenceLoading,
+  evidenceError,
   initialLoading,
   refreshing,
   detailError,
@@ -46,7 +50,14 @@ const reviewOpen = ref(false),
   decision = ref<ReviewDecision>('CONFIRMED'),
   comment = ref(''),
   validation = ref('')
-const expected = ref<ReportVersion>({ revision: 0, attempt: 0, resultVersion: 0 })
+const expected = ref<ReportVersion>({ revision: 0, attempt: 0, resultVersion: 0, version: 0 })
+const methods: Record<string, string> = {
+  OCR: '图像识别',
+  TEXT_LAYER: '文字层',
+  PLAIN: '纯文本',
+  MIXED: '混合提取',
+  UNREADABLE: '无法读取'
+}
 const section = ref('input')
 const reviewLabels: Record<ReviewDecision, string> = {
   CONFIRMED: '确认当前结果',
@@ -62,7 +73,8 @@ function openReview(value: ReviewDecision) {
   expected.value = {
     revision: report.value.currentRevision,
     attempt: report.value.currentAttempt,
-    resultVersion: report.value.currentResultVersion
+    resultVersion: report.value.currentResultVersion,
+    version: report.value.version ?? 0
   }
   reviewOpen.value = true
 }
@@ -77,7 +89,9 @@ async function confirmReview() {
 }
 function goToSection(value: string) {
   section.value = value
-  document.getElementById('report-' + value)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const target = document.getElementById('report-' + value)
+  target?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+  target?.focus({ preventScroll: true })
 }
 watch(
   () => props.reportId,
@@ -91,7 +105,9 @@ watch(
     <div class="report-breadcrumb">
       <RouterLink to="/reports">体检报告</RouterLink><UiIcon name="chevron-right" :size="14" /><span>报告详情</span>
     </div>
-    <div v-if="initialLoading" class="panel empty-state detail-loading">正在加载报告资料…</div>
+    <div v-if="initialLoading" class="panel empty-state detail-loading" role="status" aria-busy="true">
+      正在加载报告资料…
+    </div>
     <section v-else-if="detailError" class="panel empty-state detail-load-state">
       <UiIcon name="file" :size="40" />
       <h2 id="detail-error-title">{{ detailError.status === 404 ? '报告不存在或已被移除' : '报告加载失败' }}</h2>
@@ -118,10 +134,24 @@ watch(
       <div v-if="actionNotice" class="action-notice" role="status">
         <UiIcon name="check-circle" :size="18" />{{ actionNotice }}
       </div>
-      <nav class="tabs report-tabs" aria-label="报告内容">
-        <button :class="{ active: section === 'input' }" @click="goToSection('input')">报告资料</button
-        ><button :class="{ active: section === 'result' }" @click="goToSection('result')">分析结果</button
-        ><button :class="{ active: section === 'reviews' }" @click="goToSection('reviews')">
+      <nav v-sliding-selection class="tabs report-tabs" aria-label="报告内容">
+        <button
+          :aria-pressed="section === 'input'"
+          :class="{ active: section === 'input' }"
+          @click="goToSection('input')"
+        >
+          报告资料</button
+        ><button
+          :aria-pressed="section === 'result'"
+          :class="{ active: section === 'result' }"
+          @click="goToSection('result')"
+        >
+          分析结果</button
+        ><button
+          :aria-pressed="section === 'reviews'"
+          :class="{ active: section === 'reviews' }"
+          @click="goToSection('reviews')"
+        >
           审核记录 <span>{{ report.reviews.length }}</span>
         </button>
       </nav>
@@ -138,6 +168,7 @@ watch(
           </div>
           <ReportInputPanel
             id="report-input"
+            tabindex="-1"
             v-model:manualText="manualText"
             v-model:metrics="metrics"
             v-model:files="uploaded"
@@ -176,7 +207,7 @@ watch(
               </button>
             </div>
           </div>
-          <section id="report-reviews" class="panel reviews-panel">
+          <section id="report-reviews" tabindex="-1" class="panel reviews-panel">
             <div class="panel-head">
               <div>
                 <h2>人工审核记录</h2>
@@ -200,7 +231,7 @@ watch(
           </section>
         </div>
         <aside class="report-aside">
-          <section id="report-result" class="panel report-result">
+          <section id="report-result" tabindex="-1" class="panel report-result">
             <div class="result-heading">
               <span class="result-icon"><UiIcon name="sparkles" :size="23" /></span>
               <div>
@@ -237,6 +268,49 @@ watch(
                       : '提交资料后，分析结果将在这里呈现。'
                 }}
               </p>
+            </div>
+            <p v-if="evidenceLoading" class="muted">正在核对分析依据…</p>
+            <p v-else-if="evidenceError" class="error-state" role="alert">
+              {{ evidenceError }}<button class="btn small" :disabled="refreshing" @click="load">刷新</button>
+            </p>
+            <div v-else-if="evidence" class="evidence">
+              <p v-for="(warning, index) in evidence.warnings" :key="'w' + index" class="warning">
+                <strong>{{
+                  warning.severity === 'BLOCKING' ? '资料不完整' : warning.severity === 'INFO' ? '提示' : '需复核'
+                }}</strong>
+                {{ warning.message || warning.code }} {{ warning.sourceRef }}
+              </p>
+              <p v-for="(reason, index) in evidence.needsInput" :key="'n' + index" class="warning">
+                待补充 {{ reason }}
+              </p>
+              <h3 v-if="evidence.abnormalItems?.length">需关注的指标</h3>
+              <article v-for="(item, index) in evidence.abnormalItems" :key="'i' + index">
+                <b>{{ item.name }} {{ item.rawValue }} {{ item.unit }}</b>
+                <p v-if="item.referenceText">参考范围 {{ item.referenceText }}</p>
+                <p>{{ item.note }}</p>
+              </article>
+              <details v-for="source in evidence.sourceReferences" :key="source.fileId">
+                <summary>
+                  {{
+                    report.currentInput.files.find((f) => String(f.fileId) === String(source.fileId))?.originalName ??
+                    '附件 ' + source.fileId
+                  }}
+                  · {{ source.status === 'COMPLETE' ? '已完整提取' : '提取不完整' }}
+                </summary>
+                <p>{{ methods[source.method] ?? source.method }} · {{ source.charCount }} 字符</p>
+                <p v-for="(pg, i) in source.pages" :key="i">
+                  {{ pg.page ? '第 ' + pg.page + ' 页' : '图片' }} · {{ methods[pg.method] ?? pg.method }} ·
+                  {{ pg.charCount }} 字符
+                </p>
+              </details>
+              <details v-if="evidence.modelMetadata?.model">
+                <summary>模型与解析版本</summary>
+                <p>
+                  {{ evidence.modelMetadata.model }} · {{ evidence.modelMetadata.promptVersion || '未登记' }} ·
+                  {{ evidence.modelMetadata.parserVersion || '未登记' }}
+                </p>
+              </details>
+              <p v-else-if="!evidence.sourceReferences?.length" class="muted">本次结果未记录附件来源和模型信息。</p>
             </div>
             <p class="analysis-guidance">辅助分析供护理人员参考，护理安排由主管结合实际情况决定。</p>
             <div
@@ -562,6 +636,14 @@ watch(
 #report-result,
 #report-reviews {
   scroll-margin-top: 16px;
+  outline: 0;
+  transition:
+    border-color var(--ui-motion-base),
+    box-shadow var(--ui-motion-base);
+}
+:is(#report-input, #report-result, #report-reviews):focus {
+  border-color: var(--ui-glass);
+  box-shadow: 0 0 0 4px #88a8d926;
 }
 @keyframes pulse {
   50% {
@@ -604,5 +686,28 @@ watch(
   .report-overview > .btn {
     margin-left: auto;
   }
+}
+.evidence {
+  display: grid;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+}
+.evidence article,
+.evidence details,
+.evidence .warning {
+  background: var(--ui-soft);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.evidence .warning {
+  color: var(--ui-danger);
+  background: var(--ui-cream);
+}
+.evidence summary {
+  cursor: pointer;
+  color: var(--ui-blue);
 }
 </style>

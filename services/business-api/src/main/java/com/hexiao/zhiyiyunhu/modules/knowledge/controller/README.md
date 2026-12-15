@@ -1,7 +1,6 @@
 # 护理知识文档发布：HTTP 边界
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
+- `KnowledgeController.java`：实现 `/api/v1/knowledge` 的文档列表/详情、正文读取、正文或文件上传、版本创建、重试、发布/下线与删除，统一执行 knowledge 权限和请求校验。
+- `KnowledgeFileController.java`：实现 `GET /api/v1/knowledge/versions/{id}/file/content`，按不可变版本授权下载原件并返回摘要和 no-store。
 
-| 计划文件 | 职责 |
-|---|---|
-| `KnowledgeController.java` | 对应 contracts/public 中本模块路由；不直接操作数据库 |
+controller 不直接操作数据库；准确请求/响应见 `contracts/public/README.md`。

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { revealListStart } from '@/ui/composables/interaction'
+const props = defineProps<{ pending?: boolean }>()
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useReportList } from '@/features/reports/composables/useReportList'
@@ -31,8 +33,28 @@ const {
   openCreate,
   closeCreate,
   createReport
-} = useReportList()
+} = useReportList(props.pending)
 const currentPending = computed(() => rows.value.filter((r) => r.reviewStatus === 'PENDING').length)
+// Status counts belong to the current page, while the query filters the full register.
+const previewStatus = ref('')
+const distribution = computed(() => {
+  const counts = new Map<string, number>()
+  for (const row of rows.value) counts.set(row.reviewStatus, (counts.get(row.reviewStatus) ?? 0) + 1)
+  const ordered = [...new Set([...Object.keys(reviewStatus), ...counts.keys()])]
+  return ordered
+    .filter((key) => counts.has(key))
+    .map((key) => ({
+      key,
+      count: counts.get(key)!,
+      name: reviewStatus[key]?.label ?? key,
+      tone: reviewStatus[key]?.tone ?? 'neutral'
+    }))
+})
+const selectedStatus = computed(() => distribution.value.find((row) => row.key === previewStatus.value))
+function chooseStatus(key: string) {
+  previewStatus.value = ''
+  setReviewStatus(query.reviewStatus === key ? '' : key)
+}
 async function create() {
   const id = await createReport()
   if (id) await router?.push(`/reports/${id}`)
@@ -59,6 +81,56 @@ async function create() {
       <div class="intro-stat">
         <strong>{{ loading || listError ? '—' : currentPending }}</strong><span>当前页待审核</span>
       </div>
+      <div v-if="!listError && rows.length" class="review-distribution" role="group" aria-label="本页审核状态分布">
+        <div class="review-summary">
+          <span>本页审核分布</span>
+          <span v-if="loading" role="status">更新中…</span>
+          <span v-else-if="selectedStatus" class="ui-value" :key="selectedStatus.key"
+            >{{ selectedStatus.name }} {{ selectedStatus.count }} 份 ·
+            {{ Math.round((selectedStatus.count * 100) / rows.length) }}%</span
+          >
+          <button v-else-if="query.reviewStatus" class="reset-status" :disabled="loading" @click="setReviewStatus('')">
+            清除筛选
+          </button>
+          <span v-else>共 {{ rows.length }} 份</span>
+        </div>
+        <div class="review-bar">
+          <button
+            v-for="item in distribution"
+            :key="item.key"
+            :class="`part-${item.tone}`"
+            :data-status="item.key"
+            :style="{ flexGrow: item.count }"
+            :data-highlighted="selectedStatus?.key === item.key"
+            tabindex="-1"
+            :aria-label="`${item.name} ${item.count} 份`"
+            :disabled="loading || !reviewStatus[item.key]"
+            @pointerenter="$event.pointerType !== 'touch' && (previewStatus = item.key)"
+            @pointerleave="previewStatus = ''"
+            @mousedown.prevent
+            @click="chooseStatus(item.key)"
+          ></button>
+        </div>
+        <div class="review-key">
+          <button
+            v-for="item in distribution"
+            :key="item.key"
+            :class="`part-${item.tone}`"
+            :data-status="item.key"
+            :data-highlighted="selectedStatus?.key === item.key"
+            :aria-label="`${item.name} ${item.count} 份，${query.reviewStatus === item.key ? '清除筛选' : '筛选此状态'}`"
+            :aria-pressed="query.reviewStatus === item.key"
+            :disabled="loading || !reviewStatus[item.key]"
+            @pointerenter="$event.pointerType !== 'touch' && (previewStatus = item.key)"
+            @pointerleave="previewStatus = ''"
+            @focus="previewStatus = item.key"
+            @blur="previewStatus = ''"
+            @click="chooseStatus(item.key)"
+          >
+            <i></i>{{ item.name }}
+          </button>
+        </div>
+      </div>
     </section>
     <section class="panel report-register">
       <div class="panel-head">
@@ -79,14 +151,22 @@ async function create() {
       <div v-if="listError" class="error-state" role="alert">
         {{ listError }}<button class="btn small" @click="load">重新加载</button>
       </div>
-      <div v-else-if="loading && !rows.length" class="empty-state">正在加载体检报告…</div>
+      <div v-else-if="loading && !rows.length" class="empty-state" role="status" aria-busy="true">
+        正在加载体检报告…
+      </div>
       <div v-else-if="!rows.length" class="empty-state">
         <UiIcon name="file" :size="42" />
-        <h3>还没有体检报告</h3>
-        <p>创建报告，关联老人并补充体检资料。</p>
-        <button v-if="auth.can('report:create')" class="btn primary" @click="openCreate">新建报告</button>
+        <template v-if="query.reviewStatus"
+          ><h3>没有符合筛选条件的报告</h3>
+          <button class="btn small" @click="setReviewStatus('')">查看全部报告</button>
+        </template>
+        <template v-else>
+          <h3>还没有体检报告</h3>
+          <p v-if="auth.can('report:create')">创建报告，关联老人并补充体检资料。</p>
+          <button v-if="auth.can('report:create')" class="btn primary" @click="openCreate">新建报告</button>
+        </template>
       </div>
-      <div v-else class="table-wrap">
+      <div v-else class="table-wrap" :aria-busy="loading" :inert="loading">
         <table>
           <thead>
             <tr>
@@ -129,7 +209,7 @@ async function create() {
           </tbody>
         </table>
       </div>
-      <footer class="pagination">
+      <footer class="pagination" @click="revealListStart">
         <span class="muted">共 {{ total }} 份 · 第 {{ query.page }} / {{ totalPages }} 页</span
         ><button class="btn small" :disabled="query.page <= 1 || loading" @click="goToPage(query.page - 1)">
           上一页</button
@@ -210,6 +290,112 @@ async function create() {
   font-size: 13px;
   color: var(--ui-muted);
 }
+.review-distribution {
+  width: min(48%, 380px);
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.review-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+.reset-status {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-blue);
+  font-size: 12px;
+}
+.reset-status:hover {
+  text-decoration: underline;
+}
+.review-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.review-bar button {
+  flex-basis: 0;
+  padding: 0;
+  height: 24px;
+  border: 0;
+  background: none;
+  border-radius: 5px;
+  transition: flex-grow var(--ui-motion-slow) var(--ui-ease-out);
+}
+.review-bar button::before {
+  content: '';
+  display: block;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--ui-part, var(--ui-glass));
+  transition:
+    transform var(--ui-motion-base) var(--ui-ease-out),
+    box-shadow var(--ui-motion-fast);
+}
+.part-jade {
+  --ui-part: var(--ui-success);
+}
+.part-amber {
+  --ui-part: #7d5b17;
+}
+.part-coral {
+  --ui-part: var(--ui-danger);
+}
+[data-status='PENDING'] {
+  --ui-part: var(--ui-blue);
+}
+.review-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.review-key button {
+  padding: 2px 0;
+  background: transparent;
+  color: var(--ui-ink);
+  border: 0;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+.review-key [data-highlighted='true'] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.review-key i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ui-part, var(--ui-glass));
+}
+.review-bar button:enabled:is(:hover, :focus-visible, [data-highlighted='true'])::before {
+  box-shadow: 0 0 0 2px #88a8d935;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .review-bar button:enabled:is(:hover, :focus-visible, [data-highlighted='true'])::before {
+    transform: scaleY(1.45);
+  }
+  .review-bar {
+    transform-origin: left;
+    animation: ui-fill-in var(--ui-motion-slow) var(--ui-ease-out);
+  }
+}
+@media (max-width: 1040px) {
+  .report-intro {
+    flex-wrap: wrap;
+    gap: 12px 24px;
+  }
+  .review-distribution {
+    width: 100%;
+  }
+}
 .report-register {
   padding: 0;
   overflow: hidden;
@@ -221,7 +407,8 @@ async function create() {
   min-width: 760px;
 }
 .panel-head {
-  padding: 16px 20px;
+  padding: 16px 20px 8px;
+  margin-bottom: 0;
 }
 .panel-head h2 {
   margin: 0;

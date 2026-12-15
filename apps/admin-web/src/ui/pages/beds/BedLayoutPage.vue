@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { vSlidingSelection } from '@/ui/composables/interaction'
+import { computed, reactive, ref, watch } from 'vue'
+import BedSpace from './BedSpace.vue'
+import { bedNumber, buildingCapacity } from './floorPlan'
 import {
   useBedLayout,
   bedTone,
@@ -13,14 +16,36 @@ import UiModal from '@/ui/components/UiModal.vue'
 import { toast } from '@/ui/composables/toast'
 const b = reactive(useBedLayout({ notify: (tone, message) => toast[tone](message) }))
 const selectedBuilding = computed(() => (b.canViewOccupancy ? b.currentBuilding : b.currentStructureBuilding))
+const mode = ref<'space' | 'grid'>('space')
+function unavailable() {
+  mode.value = 'grid'
+  toast.info('当前无法显示 3D 场景，已切换到平面布局')
+}
+// Start in the building with the most beds. A refresh preserves the user's selection.
+watch(
+  () => b.directoryBuildings,
+  (items, previous) => {
+    if (mode.value === 'space' && items.length && !previous.length) {
+      b.activeBuildingId = items.reduce((a, c) => (buildingCapacity(c) > buildingCapacity(a) ? c : a)).buildingId
+    }
+  }
+)
 const structureLabels: Record<StructureKind, string> = { building: '楼栋', floor: '楼层', room: '房间', bed: '床位' }
 const roomType: Record<string, string> = { SINGLE: '单人房', DOUBLE: '双人房', MULTI: '多人房' }
 </script>
 <template>
   <div class="page-stack">
-    <header class="page-heading">
-      <div>
+    <header class="page-heading beds-heading">
+      <div class="heading-start">
         <h1>{{ b.canViewOccupancy ? '床位管理' : '床位结构' }}</h1>
+        <div v-sliding-selection class="view-modes" role="group" aria-label="床位视图">
+          <button :class="{ active: mode === 'space' }" :aria-pressed="mode === 'space'" @click="mode = 'space'">
+            <UiIcon name="cube" :size="16" />3D 空间
+          </button>
+          <button :class="{ active: mode === 'grid' }" :aria-pressed="mode === 'grid'" @click="mode = 'grid'">
+            <UiIcon name="grid" :size="15" />平面布局
+          </button>
+        </div>
       </div>
       <div class="actions">
         <button class="btn" :disabled="b.loading" @click="b.load"><UiIcon name="refresh" />刷新</button
@@ -29,67 +54,90 @@ const roomType: Record<string, string> = { SINGLE: '单人房', DOUBLE: '双人�
         </button>
       </div>
     </header>
-    <section class="space-overview">
-      <div class="space-intro">
-        <span class="space-icon"><UiIcon name="building" :size="30" /></span>
-        <div>
-          <h2>{{ selectedBuilding?.buildingName || '选择楼栋' }}</h2>
-          <p>{{ selectedBuilding?.floors.length || 0 }} 个楼层 · {{ b.canViewOccupancy ? '入住布局' : '床位结构' }}</p>
-        </div>
-      </div>
-      <template v-if="b.canViewOccupancy"
-        ><div class="space-count">
-          <strong>{{ b.occupancySummary.total }}</strong><span>全部床位</span>
-        </div>
-        <div class="space-count">
-          <strong>{{ b.occupancySummary.occupied }}</strong><span>已入住</span>
-        </div>
-        <div class="space-count">
-          <strong class="blue">{{ b.occupancySummary.free }}</strong><span>可安排入住</span>
-        </div>
-        <div class="space-rate">
-          <div class="rate-track"><span :style="{ width: `${b.usagePct}%` }" /></div>
-          <p>
-            床位入住率 <strong>{{ b.usagePct }}%</strong>
-          </p>
-        </div></template
-      ><template v-else
-        ><div class="space-count">
-          <strong>{{ b.structureSummary.total }}</strong><span>全部床位</span>
-        </div>
-        <div class="space-count">
-          <strong class="blue">{{ b.structureSummary.enabled }}</strong><span>已启用</span>
-        </div>
-        <div class="space-count">
-          <strong>{{ b.structureSummary.disabled }}</strong><span>已停用</span>
-        </div></template
-      >
-    </section>
-    <div class="building-toolbar">
-      <nav class="tabs" aria-label="选择楼栋">
-        <button
-          v-for="building in b.directoryBuildings"
-          :key="building.buildingId"
-          :class="{ active: b.activeBuildingId === building.buildingId }"
-          @click="b.activeBuildingId = building.buildingId"
-        >
-          <UiIcon name="building" />{{ building.buildingName }}
-        </button>
-      </nav>
-      <button v-if="b.canStructure && selectedBuilding" class="btn" @click="b.openStructure('floor')">
-        <UiIcon name="plus" />新增楼层
-      </button>
-    </div>
     <div v-if="b.loadError || b.statusError" class="error-state" role="alert">
       {{ b.loadError || b.statusError }} <button class="btn small" @click="b.load">重试</button>
     </div>
-    <div v-if="b.loading" class="empty-state">正在加载床位布局…</div>
-    <div v-else-if="!b.directoryBuildings.length" class="panel empty-state">
+    <div v-if="b.loading && !selectedBuilding" class="empty-state" role="status" aria-busy="true">
+      正在加载床位布局…
+    </div>
+    <div v-else-if="!b.directoryBuildings.length && !b.loadError" class="panel empty-state">
       <UiIcon name="building" :size="40" />
       <h3>还没有楼栋信息</h3>
       <p>{{ b.canStructure ? '从创建第一栋楼开始，逐步添加楼层、房间与床位。' : '请联系管理员配置居住空间。' }}</p>
     </div>
-    <template v-else>
+    <BedSpace
+      v-else-if="mode === 'space' && selectedBuilding"
+      :building="selectedBuilding"
+      :buildings="b.directoryBuildings"
+      :occupancy="b.canViewOccupancy"
+      :manage="b.canStructure"
+      :admit="b.canManageAdmission"
+      :summary="b.canViewOccupancy ? b.occupancySummary : b.structureSummary"
+      :usage="b.usagePct"
+      :pending="b.statusPendingId !== null"
+      :inert="b.loading"
+      :aria-busy="b.loading"
+      @building="b.activeBuildingId = $event"
+      @activate="b.activateBed"
+      @toggle="b.toggleBedStatus"
+      @create="b.openStructure"
+      @unavailable="unavailable"
+    />
+    <template v-else-if="selectedBuilding">
+      <section class="space-overview">
+        <div class="space-intro">
+          <span class="space-icon"><UiIcon name="building" :size="30" /></span>
+          <div>
+            <h2>{{ selectedBuilding?.buildingName || '选择楼栋' }}</h2>
+            <p>
+              {{ selectedBuilding?.floors.length || 0 }} 个楼层 · {{ b.canViewOccupancy ? '入住布局' : '床位结构' }}
+            </p>
+          </div>
+        </div>
+        <template v-if="b.canViewOccupancy"
+          ><div class="space-count">
+            <strong>{{ b.occupancySummary.total }}</strong><span>全部床位</span>
+          </div>
+          <div class="space-count">
+            <strong>{{ b.occupancySummary.occupied }}</strong><span>已入住</span>
+          </div>
+          <div class="space-count">
+            <strong class="blue">{{ b.occupancySummary.free }}</strong><span>可安排入住</span>
+          </div>
+          <div class="space-rate">
+            <div class="rate-track"><span :style="{ width: `${b.usagePct}%` }" /></div>
+            <p>
+              床位入住率 <strong>{{ b.usagePct }}%</strong>
+            </p>
+          </div></template
+        ><template v-else
+          ><div class="space-count">
+            <strong>{{ b.structureSummary.total }}</strong><span>全部床位</span>
+          </div>
+          <div class="space-count">
+            <strong class="blue">{{ b.structureSummary.enabled }}</strong><span>已启用</span>
+          </div>
+          <div class="space-count">
+            <strong>{{ b.structureSummary.disabled }}</strong><span>已停用</span>
+          </div></template
+        >
+      </section>
+      <div class="building-toolbar">
+        <nav v-sliding-selection class="tabs" aria-label="选择楼栋">
+          <button
+            v-for="building in b.directoryBuildings"
+            :key="building.buildingId"
+            :aria-pressed="b.activeBuildingId === building.buildingId"
+            :class="{ active: b.activeBuildingId === building.buildingId }"
+            @click="b.activeBuildingId = building.buildingId"
+          >
+            <UiIcon name="building" />{{ building.buildingName }}
+          </button>
+        </nav>
+        <button v-if="b.canStructure && selectedBuilding" class="btn" @click="b.openStructure('floor')">
+          <UiIcon name="plus" />新增楼层
+        </button>
+      </div>
       <div class="bed-legend">
         <span><i class="free" />{{ b.canViewOccupancy ? '空闲' : '启用' }}</span
         ><span v-if="b.canViewOccupancy"><i class="occupied" />已入住</span
@@ -131,7 +179,7 @@ const roomType: Record<string, string> = { SINGLE: '单人房', DOUBLE: '双人�
                   <button
                     class="bed-tile"
                     :class="bedTone(bed)"
-                    :aria-label="`${bed.bedNo}床，${bedLabel(bed)}`"
+                    :aria-label="`${bedNumber(bed.bedNo)}，${bedLabel(bed)}`"
                     :disabled="bed.status === 'DISABLED'"
                     @click="b.activateBed(bed)"
                   >
@@ -185,7 +233,7 @@ const roomType: Record<string, string> = { SINGLE: '单人房', DOUBLE: '双人�
     </template>
     <UiModal
       :model-value="b.admitDialogOpen"
-      :title="`办理入住 · ${b.admitBed?.bedNo || ''}床`"
+      :title="`办理入住 · ${b.admitBed ? bedNumber(b.admitBed.bedNo) : ''}`"
       width="540px"
       :busy="b.admitPending"
       @update:model-value="b.closeAdmit"
@@ -227,7 +275,7 @@ const roomType: Record<string, string> = { SINGLE: '单人房', DOUBLE: '双人�
             >查看档案<UiIcon name="arrow-up-right"
           /></RouterLink>
         </div>
-        <div v-if="b.detailLoading" class="empty-state">正在加载入住记录…</div>
+        <div v-if="b.detailLoading" class="empty-state" role="status" aria-busy="true">正在加载入住记录…</div>
         <div v-if="b.detailError" class="error-state">
           {{ b.detailError }} <button class="btn small" @click="b.loadCurrentAdmission">重试</button>
         </div>
@@ -347,6 +395,68 @@ const roomType: Record<string, string> = { SINGLE: '单人房', DOUBLE: '双人�
   </div>
 </template>
 <style scoped>
+.beds-heading,
+.heading-start,
+.view-modes,
+.view-modes button {
+  display: flex;
+  align-items: center;
+}
+.heading-start {
+  gap: 22px;
+}
+.view-modes {
+  gap: 3px;
+  border: 1px solid #e1eaf0;
+  background: #eaf0f4;
+  border-radius: 13px;
+  padding: 3px;
+}
+.view-modes button {
+  gap: 6px;
+  padding: 8px 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--ui-ink);
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.view-modes button[aria-pressed='true'] {
+  background: white;
+  color: #175fa9;
+  font-weight: 650;
+  box-shadow: 0 2px 5px #1e406315;
+}
+.view-modes button:hover {
+  color: var(--ui-blue);
+}
+@media (max-width: 700px) {
+  .beds-heading {
+    align-items: stretch;
+  }
+  .heading-start {
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .view-modes button {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+  .beds-heading .actions {
+    justify-content: flex-end;
+  }
+  .beds-heading .actions button {
+    min-height: 34px;
+    padding: 7px 13px;
+  }
+}
+
 .actions {
   display: flex;
   gap: 10px;
@@ -549,12 +659,24 @@ const roomType: Record<string, string> = { SINGLE: '单人房', DOUBLE: '双人�
 .bed-tile:is(button) {
   cursor: pointer;
   transition:
-    transform 0.18s,
-    box-shadow 0.18s;
+    transform var(--ui-motion-base) var(--ui-ease-out),
+    border-color var(--ui-motion-fast),
+    box-shadow var(--ui-motion-base);
 }
-.bed-tile:is(button):hover {
-  transform: translateY(-3px);
+.bed-tile:is(button):enabled:is(:hover, :focus-visible) {
+  border-color: var(--ui-glass);
   box-shadow: 0 8px 20px #143b6410;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  button.bed-tile:enabled:hover {
+    transform: translateY(-3px);
+  }
+  button.bed-tile:enabled:hover .bed-top svg {
+    transform: translateY(-1px) scale(1.08);
+  }
+  button.bed-tile:enabled:active {
+    transform: translateY(0);
+  }
 }
 .bed-tile.free {
   background: color-mix(in srgb, var(--ui-mist) 20%, white);

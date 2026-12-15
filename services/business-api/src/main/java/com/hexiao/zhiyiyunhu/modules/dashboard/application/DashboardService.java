@@ -4,160 +4,154 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.hexiao.zhiyiyunhu.modules.dashboard.dto.DashboardDtos.BedUsage;
 import com.hexiao.zhiyiyunhu.modules.dashboard.dto.DashboardDtos.DashboardCharts;
 import com.hexiao.zhiyiyunhu.modules.dashboard.dto.DashboardDtos.Overview;
+import com.hexiao.zhiyiyunhu.modules.dashboard.dto.DashboardDtos.SystemOverview;
 import com.hexiao.zhiyiyunhu.modules.dashboard.dto.DashboardDtos.TrendPoint;
 import com.hexiao.zhiyiyunhu.modules.identity.api.CurrentUserView;
+import com.hexiao.zhiyiyunhu.modules.resident.api.ResidentAccessApi;
 import com.hexiao.zhiyiyunhu.platform.redis.ScopedCache;
+import com.hexiao.zhiyiyunhu.shared.BusinessException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
-import org.springframework.jdbc.core.JdbcTemplate;
+import java.util.Map;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/**
- * 首页统计。
- * - 只返回聚合数字，不缓存敏感明细。
- * - 缓存键包含角色与数据范围，护理员的范围摘要取自分配合集。
- * - 返回 dataAsOf 标明统计时点，前端据此判断新鲜度。
- */
+/** 工作台只缓存聚合结果。授权快照同时用于缓存分区和查询，避免分配切换时范围错位。 */
 @Service
 public class DashboardService {
-
-    private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
-
-    private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate jdbc;
     private final ScopedCache cache;
     private final Clock clock;
+    private final ResidentAccessApi access;
 
-    public DashboardService(JdbcTemplate jdbc, ScopedCache cache, Clock clock) {
+    public DashboardService(NamedParameterJdbcTemplate jdbc, ScopedCache cache, Clock clock, ResidentAccessApi access) {
         this.jdbc = jdbc;
         this.cache = cache;
-        this.clock = clock;
+        this.clock = clock.withZone(ZoneId.of("Asia/Shanghai"));
+        this.access = access;
+    }
+
+    public SystemOverview system(CurrentUserView actor) {
+        if (!actor.isAdmin() || !actor.hasPermission("system:manage")) {
+            throw BusinessException.forbidden("无权查看系统概览");
+        }
+        // 管理员统计不关联入住关系、护理和报告表。
+        return jdbc.queryForObject("""
+                SELECT (SELECT COUNT(*) FROM sys_user WHERE status='ACTIVE') users_count,
+                       (SELECT COUNT(*) FROM bed WHERE status='ENABLED') beds,
+                       (SELECT COUNT(*) FROM building) buildings,
+                       (SELECT COUNT(*) FROM knowledge_document WHERE status='PUBLISHED'
+                           AND active_version_id IS NOT NULL) documents
+                """, Map.of(), (r, i) -> new SystemOverview(r.getLong("users_count"), r.getLong("beds"),
+                r.getLong("buildings"), r.getLong("documents"), OffsetDateTime.now(clock).toString()));
     }
 
     public Overview overview(CurrentUserView actor) {
-        String key = "zyyh:dashboard:" + scopeHash(actor) + ":overview";
-        return cache.get(key, new TypeReference<>() {
-        }, () -> loadOverview(actor));
+        Scope scope = scope(actor);
+        return cache.get(scope.key() + ":overview", new TypeReference<>() {}, () -> loadOverview(scope));
     }
 
     public DashboardCharts charts(CurrentUserView actor, int days) {
-        String key = "zyyh:dashboard:" + scopeHash(actor) + ":charts:" + days;
-        return cache.get(key, new TypeReference<>() {
-        }, () -> loadCharts(actor, days));
-    }
-
-    private Overview loadOverview(CurrentUserView actor) {
-        LocalDate today = LocalDate.now(clock);
-        LocalDateTime dayStart = today.atStartOfDay();
-        LocalDateTime dayEnd = today.plusDays(1).atStartOfDay();
-        // 主管看全机构业务；管理员没有护理数据权限，只看系统运行与床位资源；护理员看分配范围
-        boolean allScope = actor.isSupervisor();
-        boolean systemScope = actor.isAdmin() && !actor.isSupervisor();
-        String scope = allScope ? "ALL" : systemScope ? "SYSTEM" : "ASSIGNED";
-
-        long totalResidents = allScope
-                ? q("SELECT COUNT(*) FROM resident WHERE status <> 'ARCHIVED'")
-                : systemScope ? 0
-                : q("SELECT COUNT(DISTINCT ra.resident_id) FROM resident_assignment ra JOIN resident r ON r.id=ra.resident_id "
-                    + "WHERE ra.caregiver_id=? AND ra.status='ACTIVE' AND r.status<>'ARCHIVED'", actor.id());
-        long activeResidents = allScope
-                ? q("SELECT COUNT(*) FROM active_residency")
-                : systemScope ? 0
-                : q("SELECT COUNT(DISTINCT ar.resident_id) FROM active_residency ar JOIN resident_assignment ra "
-                    + "ON ra.resident_id=ar.resident_id AND ra.caregiver_id=? AND ra.status='ACTIVE'", actor.id());
-        long totalBeds = q("SELECT COUNT(*) FROM bed WHERE status='ENABLED'");
-        long occupiedBeds = q("SELECT COUNT(*) FROM active_residency");
-        long freeBeds = Math.max(totalBeds - occupiedBeds, 0);
-        long caregivers = q("SELECT COUNT(DISTINCT ur.user_id) FROM sys_user_role ur JOIN sys_role r ON r.id=ur.role_id "
-                + "JOIN sys_user u ON u.id=ur.user_id WHERE r.code='CAREGIVER' AND u.status='ACTIVE'");
-
-        String taskScope = allScope ? "1=1" : systemScope ? "1=0" : "assignee_id=" + actor.id();
-        long todayTotal = q("SELECT COUNT(*) FROM care_task WHERE window_start>=? AND window_start<? AND " + taskScope,
-                dayStart, dayEnd);
-        long pending = q("SELECT COUNT(*) FROM care_task WHERE status='PENDING' AND window_start>=? AND window_start<? AND " + taskScope,
-                dayStart, dayEnd);
-        long inProgress = q("SELECT COUNT(*) FROM care_task WHERE status='IN_PROGRESS' AND window_start>=? AND window_start<? AND " + taskScope,
-                dayStart, dayEnd);
-        long completed = q("SELECT COUNT(*) FROM care_task WHERE status='COMPLETED' AND window_start>=? AND window_start<? AND " + taskScope,
-                dayStart, dayEnd);
-        long cancelled = q("SELECT COUNT(*) FROM care_task WHERE status='CANCELLED' AND window_start>=? AND window_start<? AND " + taskScope,
-                dayStart, dayEnd);
-
-        return new Overview(scope, LocalDateTime.now(clock).format(TS), totalResidents, activeResidents,
-                totalBeds, occupiedBeds, freeBeds, todayTotal, pending, inProgress, completed, cancelled, caregivers);
-    }
-
-    private DashboardCharts loadCharts(CurrentUserView actor, int days) {
+        Scope scope = scope(actor);
         int window = Math.max(1, Math.min(days, 31));
-        LocalDate today = LocalDate.now(clock);
-        LocalDateTime from = today.minusDays(window - 1L).atStartOfDay();
-        String taskScope = actor.isSupervisor() ? "1=1"
-                : actor.isAdmin() ? "1=0" : "assignee_id=" + actor.id();
+        return cache.get(scope.key() + ":charts:" + window, new TypeReference<>() {}, () -> loadCharts(scope, window));
+    }
 
-        var rows = jdbc.query("SELECT DATE(window_start) d, COUNT(*) total, "
-                        + "SUM(CASE WHEN status='COMPLETED' THEN 1 ELSE 0 END) completed "
-                        + "FROM care_task WHERE window_start>=? AND " + taskScope + " GROUP BY DATE(window_start)",
-                (rs, i) -> new Object[]{rs.getDate("d").toLocalDate(), rs.getLong("total"), rs.getLong("completed")},
-                from);
-        var byDate = new java.util.HashMap<LocalDate, long[]>();
-        for (Object[] row : rows) {
-            byDate.put((LocalDate) row[0], new long[]{(Long) row[1], (Long) row[2]});
-        }
-        List<TrendPoint> trend = new ArrayList<>();
-        for (int i = 0; i < window; i++) {
-            LocalDate d = today.minusDays(window - 1L - i);
-            long[] v = byDate.getOrDefault(d, new long[]{0, 0});
-            trend.add(new TrendPoint(d.toString(), v[0], v[1]));
-        }
+    private Overview loadOverview(Scope scope) {
+        var args = scope.parameters();
+        long residents = count("SELECT COUNT(*) FROM resident WHERE status<>'ARCHIVED'" + scope.filter("id"), args);
+        long active = count("SELECT COUNT(*) FROM active_residency WHERE 1=1" + scope.filter("resident_id"), args);
+        long beds = scope.all ? count("SELECT COUNT(*) FROM bed WHERE status='ENABLED'", args) : 0;
+        long caregivers = scope.all ? count("""
+                SELECT COUNT(DISTINCT ur.user_id) FROM sys_user_role ur JOIN sys_role r ON r.id=ur.role_id
+                JOIN sys_user u ON u.id=ur.user_id WHERE r.code='CAREGIVER' AND u.status='ACTIVE'
+                """, args) : 0;
+        long overdue = count("""
+                SELECT COUNT(*) FROM care_task WHERE status IN ('PENDING','IN_PROGRESS') AND window_end<=:now
+                """ + scope.taskFilter(), args);
+        Long reviews = scope.review ? count("""
+                SELECT COUNT(*) FROM ai_report WHERE execution_status='SUCCEEDED' AND review_status='PENDING'
+                """, args) : null;
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) total, SUM(status='PENDING') pending, SUM(status='IN_PROGRESS') running,
+                       SUM(status='COMPLETED') completed, SUM(status='CANCELLED') cancelled
+                FROM care_task WHERE window_start>=:start AND window_start<:end
+                """ + scope.taskFilter(), args, (r, i) -> new Overview(scope.all ? "ALL" : "ASSIGNED",
+                scope.now.toString(), residents, active, beds, scope.all ? active : 0,
+                scope.all ? Math.max(0, beds - active) : 0, r.getLong("total"), r.getLong("pending"),
+                r.getLong("running"), r.getLong("completed"), r.getLong("cancelled"), caregivers, overdue, reviews));
+    }
 
-        List<BedUsage> usage = jdbc.query("""
-                SELECT b.id, b.name, COUNT(bd.id) total,
-                       COUNT(ar.id) occupied
-                FROM building b
-                LEFT JOIN floor f ON f.building_id = b.id
-                LEFT JOIN room r ON r.floor_id = f.id
-                LEFT JOIN bed bd ON bd.room_id = r.id AND bd.status='ENABLED'
-                LEFT JOIN active_residency ar ON ar.bed_id = bd.id
+    private DashboardCharts loadCharts(Scope scope, int days) {
+        LocalDate from = scope.now.toLocalDate().minusDays(days - 1L);
+        var args = scope.parameters().addValue("fromDate", from.atStartOfDay());
+        Map<LocalDate, TrendPoint> byDate = new HashMap<>();
+        jdbc.query("""
+                SELECT DATE(window_start) d, COUNT(*) total, SUM(status='COMPLETED') completed
+                FROM care_task WHERE window_start>=:fromDate AND window_start<:end
+                """ + scope.taskFilter() + " GROUP BY DATE(window_start)", args, rs -> {
+            LocalDate date = rs.getObject("d", LocalDate.class);
+            byDate.put(date, new TrendPoint(date.toString(), rs.getLong("total"), rs.getLong("completed")));
+        });
+        List<TrendPoint> trend = from.datesUntil(from.plusDays(days))
+                .map(d -> byDate.getOrDefault(d, new TrendPoint(d.toString(), 0, 0))).toList();
+        List<BedUsage> usage = !scope.all ? List.of() : jdbc.query("""
+                SELECT b.id, b.name, COUNT(bd.id) total, COUNT(ar.id) occupied
+                FROM building b LEFT JOIN floor f ON f.building_id=b.id
+                LEFT JOIN room r ON r.floor_id=f.id LEFT JOIN bed bd ON bd.room_id=r.id AND bd.status='ENABLED'
+                LEFT JOIN active_residency ar ON ar.bed_id=bd.id
                 GROUP BY b.id, b.name ORDER BY b.sort_order, b.id
                 """, (rs, i) -> new BedUsage(rs.getLong("id"), rs.getString("name"),
                 rs.getLong("total"), rs.getLong("occupied")));
-
         return new DashboardCharts(trend, usage);
     }
 
-    /** 数据范围摘要：护理员按其分配老人集合生成稳定哈希，分配变化后自然失效。 */
-    private String scopeHash(CurrentUserView actor) {
-        if (actor.isSupervisor()) {
-            return "supervisor";
+    private long count(String sql, MapSqlParameterSource args) {
+        Long result = jdbc.queryForObject(sql, args, Long.class);
+        return result == null ? 0 : result;
+    }
+
+    private Scope scope(CurrentUserView actor) {
+        if (!actor.isSupervisor() && !actor.isCaregiver()) throw BusinessException.forbidden("无护理数据权限");
+        List<Long> ids = actor.isSupervisor() ? List.of() : access.scopedResidentIds(actor.id(), false);
+        return new Scope(actor.id(), actor.isSupervisor(), actor.isSupervisor() && actor.hasPermission("report:review"),
+                ids.stream().distinct().sorted().toList(), OffsetDateTime.now(clock));
+    }
+
+    private record Scope(long actor, boolean all, boolean review, List<Long> ids, OffsetDateTime now) {
+        String key() {
+            String prefix = "zyyh:dashboard:v2:" + now.toLocalDate() + ":";
+            if (all) return prefix + "all:" + review;
+            try {
+                byte[] hash = MessageDigest.getInstance("SHA-256").digest(ids.toString().getBytes(StandardCharsets.UTF_8));
+                return prefix + actor + ":" + HexFormat.of().formatHex(hash);
+            } catch (NoSuchAlgorithmException ex) {
+                throw new IllegalStateException(ex);
+            }
         }
-        if (actor.isAdmin()) {
-            return "admin";
+        String filter(String column) {
+            if (all) return "";
+            return ids.isEmpty() ? " AND 1=0" : " AND " + column + " IN (:ids)";
         }
-        List<Long> ids = jdbc.queryForList(
-                "SELECT resident_id FROM resident_assignment WHERE caregiver_id=? AND status='ACTIVE' ORDER BY resident_id",
-                Long.class, actor.id());
-        StringBuilder sb = new StringBuilder("cg").append(actor.id()).append(':');
-        ids.forEach(id -> sb.append(id).append(','));
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(sb.toString().getBytes(StandardCharsets.UTF_8))).substring(0, 16);
-        } catch (Exception e) {
-            return "cg" + actor.id();
+        String taskFilter() {
+            return all ? "" : " AND assignee_id=:actor" + filter("resident_id");
+        }
+        MapSqlParameterSource parameters() {
+            return new MapSqlParameterSource("actor", actor).addValue("ids", ids)
+                    .addValue("now", now.toLocalDateTime()).addValue("start", now.toLocalDate().atStartOfDay())
+                    .addValue("end", now.toLocalDate().plusDays(1).atStartOfDay());
         }
     }
 
-    private long q(String sql, Object... args) {
-        Long value = jdbc.queryForObject(sql, Long.class, args);
-        return value == null ? 0 : value;
-    }
-
-    /** 业务提交后调用，使统计缓存失效。 */
     public void invalidate() {
         cache.evictPrefix("zyyh:dashboard:");
     }

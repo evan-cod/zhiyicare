@@ -18,7 +18,8 @@ logger = logging.getLogger(__name__)
 
 class MongoStore:
     def __init__(self, settings: Settings) -> None:
-        self._client = AsyncMongoClient(settings.mongo_uri, serverSelectionTimeoutMS=4000)
+        self._client = AsyncMongoClient(
+            settings.mongo_uri, serverSelectionTimeoutMS=4000, tz_aware=True)
         self._db = self._client[settings.mongo_db]
 
     @property
@@ -61,13 +62,17 @@ class MongoStore:
         await self.chat_requests.create_indexes([
             IndexModel([("conversationId", ASCENDING), ("clientRequestId", ASCENDING)], unique=True),
             IndexModel([("ownerUserId", ASCENDING), ("createdAt", DESCENDING)]),
+            IndexModel([("status", ASCENDING), ("leaseExpiresAt", ASCENDING)]),
         ])
         await self.messages.create_indexes([
             IndexModel([("conversationId", ASCENDING), ("createdAt", ASCENDING)]),
+            IndexModel([("messageId", ASCENDING)], unique=True, sparse=True),
         ])
         await self.ai_jobs.create_indexes([
             IndexModel([("idempotencyKey", ASCENDING)], unique=True),
+            IndexModel([("jobId", ASCENDING)], unique=True),
             IndexModel([("status", ASCENDING), ("createdAt", ASCENDING)]),
+            IndexModel([("status", ASCENDING), ("nextRetryAt", ASCENDING), ("leaseExpiresAt", ASCENDING)]),
             IndexModel([("businessId", ASCENDING), ("inputRevision", ASCENDING), ("attempt", ASCENDING)]),
         ])
         await self.report_results.create_indexes([
@@ -75,7 +80,7 @@ class MongoStore:
         ])
         await self.callback_deliveries.create_indexes([
             IndexModel([("eventId", ASCENDING)], unique=True),
-            IndexModel([("status", ASCENDING), ("nextRetryAt", ASCENDING)]),
+            IndexModel([("status", ASCENDING), ("nextRetryAt", ASCENDING), ("leaseExpiresAt", ASCENDING)]),
         ])
         logger.info("Mongo 索引已确认")
 

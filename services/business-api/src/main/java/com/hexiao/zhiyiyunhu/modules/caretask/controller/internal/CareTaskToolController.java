@@ -8,7 +8,9 @@ import com.hexiao.zhiyiyunhu.modules.identity.api.CurrentUserView;
 import com.hexiao.zhiyiyunhu.modules.identity.api.IdentityApi;
 import com.hexiao.zhiyiyunhu.shared.ApiResponse;
 import com.hexiao.zhiyiyunhu.shared.BusinessException;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,10 +26,12 @@ public class CareTaskToolController {
 
     private final IdentityApi identityApi;
     private final CareTaskMapper taskMapper;
+    private final Clock clock;
 
-    public CareTaskToolController(IdentityApi identityApi, CareTaskMapper taskMapper) {
+    public CareTaskToolController(IdentityApi identityApi, CareTaskMapper taskMapper, Clock clock) {
         this.identityApi = identityApi;
         this.taskMapper = taskMapper;
+        this.clock = clock;
     }
 
     @PostMapping("/care-tasks")
@@ -37,7 +41,7 @@ public class CareTaskToolController {
         if (!user.hasPermission("care-task:read")) {
             throw BusinessException.forbidden("当前账号没有任务查看权限");
         }
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("date", today.toString());
         Map<String, Long> counts = new LinkedHashMap<>();

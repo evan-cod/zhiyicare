@@ -81,7 +81,7 @@ function mount(component: object, props: Record<string, unknown> = {}, permissio
     id: userId,
     username: 'test-user',
     displayName: '测试用户',
-    roles: ['TEST'],
+    roles: [permissions.includes('care-task:manage') ? 'SUPERVISOR' : 'CAREGIVER'],
     permissions
   } satisfies Me
 
@@ -260,8 +260,8 @@ describe('新版我的任务', () => {
     latestResponse.resolve({ items: [makeTask({ id: 2, residentName: '最新响应老人' })], total: 120 })
     await flush()
     expect(root.textContent).toContain('最新响应老人')
-    expect(root.textContent).toContain('当前筛选结果接口共 120 项')
-    expect(root.textContent).toContain('当前加载 1 项')
+    expect(root.textContent).toContain('共 120 项')
+    expect(root.textContent).toContain('本页 1 项')
     expect(root.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toContain('当前筛选结果')
 
     oldResponse.resolve({
@@ -422,8 +422,8 @@ describe('新版主管护理任务', () => {
 
     second.resolve({ items: [makeTask({ id: 2, residentName: '最新页老人' })], total: 120 })
     await flush()
-    expect(root.textContent).toContain('接口共 120 项')
-    expect(root.textContent).toContain('当前加载 1 项')
+    expect(root.textContent).toContain('共 120 项')
+    expect(root.textContent).toContain('本页 1 项')
 
     const third = deferred<{ items: TaskView[]; total: number }>()
     mocks.list.mockImplementationOnce(() => third.promise)
@@ -440,4 +440,16 @@ describe('新版主管护理任务', () => {
     expect(root.textContent).toContain('第 2 / 4 页')
     expect(buttonWithText(root, '刷新').disabled).toBe(false)
   })
+})
+
+it('逾期链接跨日期查询，第二页保持筛选，隐藏完成与取消状态', async () => {
+  mocks.list.mockResolvedValue({ items: [makeTask()], total: 120 })
+  const root = mount(MyTasksPage, { overdue: true }, ['care-task:read', 'care-task:execute'])
+  await flush()
+  expect(mocks.list).toHaveBeenCalledWith({ overdue: true, status: undefined, page: 1, size: 100 })
+  expect(root.querySelector('input[type="date"]')).toBeNull()
+  expect(root.querySelector('option[value="COMPLETED"]')).toBeNull()
+  buttonWithText(root, '下一页').click()
+  await flush()
+  expect(mocks.list).toHaveBeenLastCalledWith({ overdue: true, status: undefined, page: 2, size: 100 })
 })

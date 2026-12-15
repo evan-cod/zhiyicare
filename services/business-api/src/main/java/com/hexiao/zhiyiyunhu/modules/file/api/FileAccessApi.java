@@ -15,14 +15,11 @@ public interface FileAccessApi {
 
     Optional<FileMeta> find(Long fileId);
 
-    /** 绑定文件到业务对象；已绑定到其它对象时拒绝。 */
-    void attach(String businessType, Long businessId, List<Long> fileIds);
+    /** 暂存件仅允许原上传者按匹配用途绑定；条件更新防止并发抢绑。 */
+    void attach(Long actorId, String purpose, String businessType, Long businessId, List<Long> fileIds);
 
     /** 校验文件存在、属于指定业务对象且已完成绑定。 */
     boolean isAttachedTo(Long fileId, String businessType, Long businessId);
-
-    /** 校验一组文件都属于同一业务对象（用于报告输入完整性检查）。 */
-    List<FileMeta> requireAttached(String businessType, Long businessId, List<Long> fileIds);
 
     /** 读取私有内容，仅供内部服务取源文件；调用方负责先做授权。 */
     InputStream openStream(Long fileId);

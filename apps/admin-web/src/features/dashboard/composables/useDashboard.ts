@@ -143,6 +143,12 @@ export function useDashboard() {
   watch(
     () => auth.me?.id,
     () => {
+      taskRequest++
+      closeDetail()
+      tasks.value = []
+      bedLabels.value = {}
+      overview.value = null
+      charts.value = null
       void load()
     }
   )

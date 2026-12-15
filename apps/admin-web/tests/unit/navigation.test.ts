@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getActiveNavPath, getNavItems, getRoleLabel, getScopeLabel, groupNavItems } from '../../src/router/navigation'
+import { getActiveNavPath, getNavItems, getRoleLabel, groupNavItems } from '../../src/router/navigation'
 import type { NavItem, NavigationAccess, NavigationRoles } from '../../src/router/navigation'
 
 type Role = 'SUPERVISOR' | 'CAREGIVER' | 'ADMIN'
@@ -137,20 +137,17 @@ describe('导航分组与激活路径', () => {
   })
 })
 
-describe('角色与数据范围文案', () => {
+describe('角色文案', () => {
   it.each([
-    ['SUPERVISOR', '护理主管', '全机构视角'],
-    ['CAREGIVER', '护理员', '本人负责范围'],
-    ['ADMIN', '系统管理员', '系统管理视角']
-  ] as const)('%s 使用约定文案', (role, roleLabel, scopeLabel) => {
+    ['SUPERVISOR', '护理主管'],
+    ['CAREGIVER', '护理员'],
+    ['ADMIN', '系统管理员']
+  ] as const)('%s 使用约定文案', (role, roleLabel) => {
     expect(getRoleLabel(roles(role))).toBe(roleLabel)
-    expect(getScopeLabel(roles(role))).toBe(scopeLabel)
   })
 
   it('保留多角色优先级和未知角色回退', () => {
     expect(getRoleLabel({ isSupervisor: true, isCaregiver: true, isAdmin: true })).toBe('护理主管')
-    expect(getScopeLabel({ isSupervisor: true, isCaregiver: true, isAdmin: true })).toBe('系统管理视角')
     expect(getRoleLabel(roles())).toBe('用户')
-    expect(getScopeLabel(roles())).toBe('本人负责范围')
   })
 })

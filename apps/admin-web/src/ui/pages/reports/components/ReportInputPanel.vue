@@ -109,7 +109,7 @@ function chooseFile(event: Event) {
             )
           "
         >
-          <UiIcon name="x" :size="16" />
+          <UiIcon name="close" :size="16" />
         </button>
       </div>
     </div>
@@ -143,7 +143,7 @@ function chooseFile(event: Event) {
               )
             "
           >
-            <UiIcon name="x" :size="14" />
+            <UiIcon name="close" :size="14" />
           </button>
         </div>
         <p v-if="!(editable ? files : persisted?.files || files).length" class="muted">暂无附件</p>
@@ -221,10 +221,23 @@ function chooseFile(event: Event) {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
+  transition:
+    background var(--ui-motion-fast),
+    border-color var(--ui-motion-fast);
   border: 1px solid var(--ui-border);
   border-radius: 12px;
   margin-top: 8px;
   font-size: 13px;
+}
+.file-row:is(:hover, :focus-within) {
+  background: var(--ui-soft);
+  border-color: var(--ui-glass);
+}
+.section-label label:not(.disabled) {
+  cursor: pointer;
+}
+.section-label label.disabled {
+  cursor: not-allowed;
 }
 .file-row > a {
   color: var(--ui-ink);

@@ -1,5 +1,7 @@
 package com.hexiao.zhiyiyunhu.modules.knowledge.controller;
 
+import com.hexiao.zhiyiyunhu.modules.file.api.FileAccessApi.FileMeta;
+import com.hexiao.zhiyiyunhu.modules.file.application.FileService;
 import com.hexiao.zhiyiyunhu.modules.identity.api.CurrentUserView;
 import com.hexiao.zhiyiyunhu.modules.knowledge.application.KnowledgeService;
 import com.hexiao.zhiyiyunhu.modules.knowledge.dto.KnowledgeDtos.CreateDocumentRequest;
@@ -20,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,14 +40,22 @@ import org.springframework.web.multipart.MultipartFile;
 public class KnowledgeController {
 
     private static final int MAX_FILE_BYTES = 512 * 1024;
+    private static final long MAX_BINARY_FILE_BYTES = 20L * 1024 * 1024;
     private static final int MAX_TEXT_LENGTH = 200_000;
 
     private final KnowledgeService service;
     private final PermissionChecker permissions;
+    private final FileService fileService;
 
     public KnowledgeController(KnowledgeService service, PermissionChecker permissions) {
+        this(service, permissions, null);
+    }
+
+    @Autowired
+    public KnowledgeController(KnowledgeService service, PermissionChecker permissions, FileService fileService) {
         this.service = service;
         this.permissions = permissions;
+        this.fileService = fileService;
     }
 
     @GetMapping("/documents")
@@ -86,18 +97,31 @@ public class KnowledgeController {
         String basename = name == null ? "" : name.replace('\\', '/');
         basename = basename.substring(basename.lastIndexOf('/') + 1);
         String lowercase = basename.toLowerCase(Locale.ROOT);
-        if (!lowercase.endsWith(".md") && !lowercase.endsWith(".txt")) {
-            throw new BusinessException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "请选择 Markdown 或 TXT 文件");
+        boolean plain = lowercase.endsWith(".md") || lowercase.endsWith(".txt");
+        boolean binary = lowercase.endsWith(".pdf") || lowercase.endsWith(".docx");
+        if (!plain && !binary) {
+            throw new BusinessException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "请选择 Markdown、TXT、PDF 或 DOCX 文件");
         }
         String title = basename.substring(0, basename.lastIndexOf('.')).trim();
         if (title.isBlank() || title.length() > 200) {
             throw BusinessException.invalid("文件名去除扩展名后须为 1 至 200 字符");
         }
-        if (file.getSize() > MAX_FILE_BYTES) {
-            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE, "单个文档最多 512 KiB");
+        CreateDocumentRequest request = new CreateDocumentRequest(title, null, category, null);
+        if (plain) {
+            if (file.getSize() > MAX_FILE_BYTES) {
+                throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE, "单个文档最多 512 KiB");
+            }
+            String text = readText(file);
+            return ApiResponse.of(service.createWithText(user.id(), request, text));
         }
-        String text = readText(file);
-        return ApiResponse.of(service.createWithText(user.id(), new CreateDocumentRequest(title, null, category, null), text));
+        if (file.getSize() > MAX_BINARY_FILE_BYTES) {
+            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE, "PDF/DOCX 原件最多 20 MiB");
+        }
+        if (fileService == null) {
+            throw new IllegalStateException("知识文件上传服务未配置");
+        }
+        FileMeta meta = fileService.stage(user.id(), file, "KNOWLEDGE_SOURCE");
+        return ApiResponse.of(service.createWithFile(user.id(), request, meta.id()));
     }
 
     private String readText(MultipartFile file) {

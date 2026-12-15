@@ -303,7 +303,6 @@ export function useAiChat(options: AiChatOptions = {}) {
     showWelcome,
     currentTitle,
     scopeLabel,
-    initialize,
     refreshConversations,
     newConversation,
     selectConversation,

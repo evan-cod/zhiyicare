@@ -1,9 +1,11 @@
 # Python 测试：integration
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
+`test_mongo_recovery.py` 在显式设置 `ZYAI_TEST_MONGO_URI` 后运行，每个测试使用随机独立合成数据库并在结束后删除：
 
-| 计划文件 | 职责 |
-|---|---|
-| `test_job_recovery.py` | 重启和租约过期 |
-| `test_callback_repair.py` | 终态无回调补建 |
-| `test_chroma_versioning.py` | 未发布/下线版本不可召回 |
+- 聊天：同会话原子领取、clientRequestId 去重、消息幂等投影、过期请求 INTERRUPTED、旧 worker 不得补写消息。
+- 报告：两个 worker 只有一个能 claim、租约到期接管、旧 fencing 不得写结果、终态结果与回调投递可恢复。
+- 旧结果：已有 report_results 行只补缺失的 revision/status/resultDigest，不替换原结果正文。
+
+未配置 URI 时测试跳过，不计作真实数据库通过证据。运行示例：`ZYAI_TEST_MONGO_URI=mongodb://127.0.0.1:27017/ python -m pytest tests/integration/test_mongo_recovery.py`。仅使用临时或专用测试实例，禁止指向生产库。
+
+Chroma 真实检索和进程 kill/restart 尚未在本目录形成自动化集成测试。

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import UiIcon from './UiIcon.vue'
+import { scrollFraction } from '../composables/interaction'
 const props = withDefaults(
   defineProps<{ modelValue?: boolean; open?: boolean; title: string; width?: string; busy?: boolean }>(),
   { width: '640px', modelValue: undefined, open: undefined }
@@ -8,6 +9,13 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:modelValue': [boolean]; close: []; 'after-close': [] }>()
 const shown = computed(() => props.modelValue ?? props.open ?? false)
 const dialog = ref<globalThis.HTMLDialogElement>()
+const content = ref<HTMLElement>()
+const progress = ref<HTMLElement>()
+function updateProgress() {
+  const viewport = content.value
+  if (!viewport || !progress.value) return
+  progress.value.style.transform = `scaleX(${scrollFraction(viewport)})`
+}
 const phase = ref<'closed' | 'open' | 'closing'>('closed')
 let returnFocus: HTMLElement | null = null
 let closeTimer: ReturnType<typeof setTimeout> | undefined
@@ -107,6 +115,8 @@ watch(
       if (!element.open) {
         returnFocus = document.activeElement as HTMLElement
         element.showModal()
+        if (content.value) content.value.scrollTop = 0
+        updateProgress()
         // Establish the hidden starting style before changing the transition target.
         element.getBoundingClientRect()
       }
@@ -154,17 +164,30 @@ onBeforeUnmount(() => {
     <div v-memo="[contentVersion()]" class="modal-shell">
       <header class="modal-head">
         <h2>{{ title }}</h2>
+        <span ref="progress" class="dialog-progress" aria-hidden="true"></span>
         <button class="btn icon-btn" aria-label="关闭" :disabled="busy || phase === 'closing'" @click="close">
           <UiIcon name="close" />
         </button>
       </header>
-      <div class="modal-content"><slot /></div>
+      <div ref="content" class="modal-content" @scroll.passive="updateProgress"><slot /></div>
       <footer v-if="$slots.footer" class="modal-foot"><slot name="footer" /></footer>
     </div>
   </dialog>
 </template>
 
 <style scoped>
+.modal-head {
+  position: relative;
+}
+.dialog-progress {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--ui-glass);
+  pointer-events: none;
+  transform: scaleX(0);
+  transform-origin: left;
+}
 .ui-modal {
   --ui-overlay-duration: var(--ui-motion-base, 240ms);
   opacity: 0;

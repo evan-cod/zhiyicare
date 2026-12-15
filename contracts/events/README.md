@@ -21,6 +21,10 @@
 
 同一会话并发消息第一版返回 409 CONVERSATION_BUSY，防止历史交错。前端切换页面需主动释放流读取器。
 
+## 2026-12-05 请求标识与恢复语义
+
+`clientRequestId` 是浏览器生成的会话内幂等和恢复标识，服务端 HTTP requestId 只用于日志关联，两者不得混用。事件中的历史 `requestId` 字段统一解释为 `clientRequestId`；SSE `id` 使用 `clientRequestId:sequence`。恢复 GET 返回 RUNNING/COMPLETED/INTERRUPTED，COMPLETED 的 messageId 必须能在本人历史消息中精确找到；INTERRUPTED 不承诺保存当前页面之外的部分正文。相同 clientRequestId + 不同问题返回 409 IDEMPOTENCY_CONFLICT，同一会话被其他请求占用返回 409 CONVERSATION_BUSY。
+
 ## 2026-12-03 护理问答来源扩展（兼容现有事件）
 
 护理知识问答优先检索已发布文档，结合模型通用知识解释；没有匹配文档时仍调用模型回答。

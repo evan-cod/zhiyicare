@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { getActiveNavPath, getNavItems, getRoleLabel, groupNavItems } from '@/router/navigation'
+import { clickFeedback, vSlidingSelection } from '../composables/interaction'
+import { useWorkspaceScroll } from '../composables/useWorkspaceScroll'
 import UiIcon from '../components/UiIcon.vue'
 import BrandMark from '../components/BrandMark.vue'
 const auth = useAuthStore()
@@ -10,12 +12,25 @@ const route = useRoute()
 const router = useRouter()
 const collapsed = ref(false)
 const mobileOpen = ref(false)
+const mobileToggle = ref<HTMLElement>()
+const sidebar = ref<HTMLElement>()
+watch(mobileOpen, async (open) => {
+  await nextTick()
+  if (!isMobile.value) return
+  if (open) sidebar.value?.querySelector<HTMLElement>('.nav-link.active, .nav-link[aria-current="page"]')?.focus()
+  else mobileToggle.value?.focus({ preventScroll: true })
+})
 const mainContent = ref<HTMLElement>()
+const routeStage = ref<HTMLElement>()
+const { progressBar, scrolled, showReturn, backToTop } = useWorkspaceScroll(mainContent, routeStage)
 const mobileQuery = window.matchMedia('(max-width: 800px)')
 const isMobile = ref(mobileQuery.matches)
 function updateViewport(event: globalThis.MediaQueryListEvent) {
   isMobile.value = event.matches
-  if (event.matches) collapsed.value = false
+  if (event.matches) {
+    collapsed.value = false
+    search.value = ''
+  } else mobileOpen.value = false
 }
 mobileQuery.addEventListener('change', updateViewport)
 onBeforeUnmount(() => mobileQuery.removeEventListener('change', updateViewport))
@@ -33,6 +48,21 @@ const date = new Intl.DateTimeFormat('zh-CN', {
 }).format(new Date())
 const search = ref('')
 const searchInput = ref<HTMLInputElement>()
+const profileButton = ref<globalThis.HTMLButtonElement>()
+const highlighted = ref(0)
+function dismissMenus(event: Event) {
+  if (!(event.target instanceof window.Element)) return
+  if (!event.target.closest('.profile')) profileOpen.value = false
+  if (!event.target.closest('.nav-search')) search.value = ''
+}
+function closeProfile() {
+  profileOpen.value = false
+  profileButton.value?.focus()
+}
+function moveResult(direction: number) {
+  const count = results.value.length
+  if (count) highlighted.value = (highlighted.value + direction + count) % count
+}
 function focusSearch(event: KeyboardEvent) {
   if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || isMobile.value) return
   const target = event.target as HTMLElement | null
@@ -42,13 +72,20 @@ function focusSearch(event: KeyboardEvent) {
   searchInput.value?.focus()
 }
 window.addEventListener('keydown', focusSearch)
-onBeforeUnmount(() => window.removeEventListener('keydown', focusSearch))
+document.addEventListener('pointerdown', dismissMenus)
+document.addEventListener('focusin', dismissMenus)
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', focusSearch)
+  document.removeEventListener('pointerdown', dismissMenus)
+  document.removeEventListener('focusin', dismissMenus)
+})
 const results = computed(() =>
   search.value.trim() ? nav.value.filter((item) => item.label.includes(search.value.trim())) : []
 )
 // Keep the departing menu unchanged while clearing a query or navigating away.
 const displayedResults = ref<typeof nav.value>([])
 watch(results, (value) => {
+  highlighted.value = 0
   if (search.value) displayedResults.value = value
 })
 function select(path: string) {
@@ -60,10 +97,11 @@ async function logout() {
   await router.push('/login')
 }
 watch(
-  () => route.path,
+  () => route.fullPath,
   () => {
     mobileOpen.value = false
     profileOpen.value = false
+    search.value = ''
     if (mainContent.value) {
       mainContent.value.scrollTop = 0
       mainContent.value.scrollLeft = 0
@@ -73,11 +111,22 @@ watch(
 )
 </script>
 <template>
-  <div class="app-shell" :class="{ 'nav-compact': collapsed, 'ai-shell': isAi }">
+  <div
+    class="app-shell"
+    @keydown.esc="mobileOpen = false"
+    @click.capture="clickFeedback"
+    :class="{ 'nav-compact': collapsed, 'ai-shell': isAi }"
+  >
     <Transition name="ui-fade">
       <button v-if="mobileOpen" class="mobile-backdrop" aria-label="关闭导航" @click="mobileOpen = false"></button>
     </Transition>
-    <aside id="app-navigation" :inert="isMobile && !mobileOpen" class="sidebar" :class="{ 'mobile-open': mobileOpen }">
+    <aside
+      id="app-navigation"
+      ref="sidebar"
+      :inert="isMobile && !mobileOpen"
+      class="sidebar"
+      :class="{ 'mobile-open': mobileOpen }"
+    >
       <RouterLink :to="auth.homePath" class="brand" aria-label="智颐云护首页"
         ><span class="brand-mark"><BrandMark :size="43" /></span
         ><span class="brand-word"><strong>智颐云护</strong><small>ZHIYI CARE</small></span></RouterLink
@@ -91,7 +140,7 @@ watch(
       >
         <UiIcon name="chevron-left" :size="14" />
       </button>
-      <nav aria-label="主导航">
+      <nav v-sliding-selection aria-label="主导航">
         <section v-for="[group, items] in groups" :key="group" class="nav-group">
           <div class="group-label">
             {{ group === '照护' ? '日常照护' : group === '智能' ? '智能支持' : '机构管理' }}
@@ -101,6 +150,7 @@ watch(
             :key="item.path"
             :to="item.path"
             class="nav-link"
+            @click="mobileOpen = false"
             :class="{ active: activePath === item.path }"
             :title="collapsed ? item.label : undefined"
             :aria-label="item.label"
@@ -119,10 +169,12 @@ watch(
         </button>
       </div>
     </aside>
-    <div class="main-column">
-      <header class="topbar">
+    <div class="main-column" :inert="isMobile && mobileOpen">
+      <header class="topbar" :class="{ scrolled: scrolled && !isAi }">
+        <span ref="progressBar" class="scroll-progress" aria-hidden="true"></span>
         <div class="topbar-start">
           <button
+            ref="mobileToggle"
             class="btn icon-btn mobile-toggle"
             aria-label="展开导航"
             :aria-expanded="mobileOpen"
@@ -133,6 +185,17 @@ watch(
           ><span class="breadcrumb"
             >工作空间 <span>/</span> <strong>{{ route.meta.title }}</strong></span
           >
+          <Transition name="ui-pop">
+            <button
+              v-if="showReturn && !isAi"
+              class="btn small return-top"
+              aria-label="返回顶部"
+              title="返回顶部"
+              @click="backToTop"
+            >
+              <UiIcon name="arrow-up" :size="15" /><span>返回顶部</span>
+            </button>
+          </Transition>
         </div>
         <div class="topbar-end">
           <div class="nav-search">
@@ -141,12 +204,36 @@ watch(
               v-model="search"
               aria-label="搜索功能"
               placeholder="搜索功能…"
-              @keydown.enter="results[0] && select(results[0].path)"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls="function-results"
+              :aria-expanded="!!search"
+              :aria-activedescendant="search && results.length ? `option-${highlighted}` : undefined"
+              @keydown.down.prevent="moveResult(1)"
+              @keydown.up.prevent="moveResult(-1)"
+              @keydown.enter="!$event.isComposing && results[highlighted] && select(results[highlighted].path)"
               @keydown.esc="search = ''"
             /><kbd>/</kbd>
             <Transition name="ui-pop">
-              <div v-show="search" :inert="!search" class="search-results">
-                <button v-for="item in displayedResults" :key="item.path" @click="select(item.path)">
+              <div
+                id="function-results"
+                v-show="search"
+                role="listbox"
+                aria-label="匹配功能"
+                :inert="!search"
+                class="search-results"
+              >
+                <button
+                  v-for="(item, index) in displayedResults"
+                  :id="`option-${index}`"
+                  :key="item.path"
+                  role="option"
+                  tabindex="-1"
+                  :aria-selected="highlighted === index"
+                  @pointermove="highlighted = index"
+                  @mousedown.prevent
+                  @click="select(item.path)"
+                >
                   <UiIcon :name="item.icon" :size="17" />{{ item.label
                   }}<UiIcon name="arrow-up-right" :size="14" /></button
                 ><span v-if="!displayedResults.length">没有匹配的功能</span>
@@ -154,8 +241,9 @@ watch(
             </Transition>
           </div>
           <span class="top-date">{{ date }}</span>
-          <div class="profile" @keydown.esc="profileOpen = false">
+          <div class="profile" @keydown.esc="closeProfile">
             <button
+              ref="profileButton"
               class="profile-button"
               :aria-expanded="profileOpen"
               aria-label="当前账号"
@@ -178,7 +266,7 @@ watch(
       <main id="main-content" ref="mainContent" class="main-content" :class="{ 'ai-content': isAi }" tabindex="0">
         <RouterView v-slot="{ Component, route: pageRoute }">
           <!-- Enter only: outgoing pages dispose requests and streams immediately. -->
-          <div :key="pageRoute.path" class="route-stage"><component :is="Component" /></div>
+          <div :key="pageRoute.fullPath" ref="routeStage" class="route-stage"><component :is="Component" /></div>
         </RouterView>
       </main>
     </div>
@@ -223,6 +311,7 @@ watch(
   transition: background-color var(--ui-motion-slow) var(--ui-ease-out);
 }
 .sidebar > nav {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -338,7 +427,7 @@ watch(
 .nav-link.active > svg:first-child {
   color: var(--ui-blue);
 }
-.nav-link:hover {
+.nav-link:not(.active):hover {
   background: #ffffff9e;
 }
 .nav-arrow {
@@ -479,7 +568,7 @@ watch(
   border-radius: 9px;
   font-size: 12px;
 }
-.search-results button:hover {
+.search-results button[aria-selected='true'] {
   background: #eff5fa;
 }
 .search-results button svg:last-child {
@@ -540,6 +629,66 @@ watch(
   overflow: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
+}
+/* Keep the fixed header quiet until content passes under it. */
+.topbar {
+  transition:
+    box-shadow var(--ui-motion-base),
+    background-color var(--ui-motion-base);
+}
+.topbar.scrolled {
+  background: #ffffff9e;
+  box-shadow: 0 5px 16px #36536b0d;
+}
+.scroll-progress {
+  position: absolute;
+  pointer-events: none;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--ui-glass);
+  transform: scaleX(0);
+  transform-origin: left;
+  opacity: 0;
+  transition: opacity var(--ui-motion-fast);
+}
+.topbar.scrolled .scroll-progress {
+  opacity: 1;
+}
+.return-top {
+  color: var(--ui-blue);
+  background: var(--ui-surface);
+  gap: 4px;
+}
+.nav-link > svg:first-child,
+.profile-button .avatar,
+.account-exit svg,
+.search-results button svg:last-child {
+  transition:
+    transform var(--ui-motion-base) var(--ui-ease-out),
+    color var(--ui-motion-fast),
+    box-shadow var(--ui-motion-fast);
+}
+:is(.profile-button:hover, .profile-button[aria-expanded='true']) .avatar {
+  box-shadow: 0 0 0 3px #88a8d942;
+}
+.search-results button {
+  transition: background-color var(--ui-motion-fast);
+}
+.search-results button[aria-selected='true'] svg:last-child,
+.nav-link:is(:hover, :focus-visible) > svg:first-child,
+.account-exit:hover svg {
+  color: var(--ui-blue);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-link:is(:hover, :focus-visible) > svg:first-child {
+    transform: translateX(2px);
+  }
+  .account-exit:hover svg {
+    transform: translateX(2px);
+  }
+  .search-results button[aria-selected='true'] svg:last-child {
+    transform: translate(2px, -2px);
+  }
 }
 .mobile-toggle,
 .mobile-backdrop {
@@ -668,6 +817,16 @@ watch(
     transform: translateX(0);
     visibility: visible;
     transition-delay: 0s;
+  }
+  .breadcrumb span {
+    margin-inline: 6px;
+  }
+  .return-top span {
+    display: none;
+  }
+  .return-top {
+    width: 32px;
+    padding: 0;
   }
   .mobile-toggle {
     display: flex;

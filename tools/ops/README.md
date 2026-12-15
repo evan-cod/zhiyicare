@@ -1,7 +1,7 @@
 # 运维工具
 
 - `docker-verify.sh`：固定项目名、配置文件和本地凭据路径，操作隔离验证环境。
-- `verify-docker.py`：对本机 18080 入口携带浏览器 Origin 进行合成业务链路验收；`seed` 创建测试数据，`check` 验证重建后数据与登录。
+- `verify-docker.py`：携带浏览器 Origin 验收三角色、数据范围、任务、系统统计和审计；`seed` 创建合成数据，`check` 验证权限。默认指向 `127.0.0.1:18080`，可用 `ZYHH_VERIFY_BASE` 和 `ZYHH_VERIFY_STATE` 指定临时入口与状态文件。
 - `seed-demo.py`：直接向隔离验证库写入一套合成演示数据（16 位老人、两栋楼床位与入住、护理计划与近两周任务记录、各状态报告、知识库与对话），供界面展示；`--check` 只统计行数，`--emit-sql` 只生成 SQL 文件。
 - `tests/test_seed_demo.py`：使用模拟数据库验证演示数据重复写入保护、部分初始化保护、首次写入与只读/导出入口；运行 `python3 -m unittest discover -s tools/ops/tests -v`。
 

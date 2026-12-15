@@ -6,11 +6,14 @@ import com.hexiao.zhiyiyunhu.shared.BusinessException;
 import com.hexiao.zhiyiyunhu.shared.ErrorCode;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /** Java → Python 的 JSON 调用。仅在内部网络使用，附带服务身份头。 */
@@ -35,12 +38,24 @@ public class AiServiceClient {
     }
 
     public JsonNode get(String path) {
+        return get(path, Map.of());
+    }
+
+    public JsonNode get(String path, Map<String, String> query) {
+        String suffix = query.entrySet().stream()
+                .map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue()))
+                .collect(Collectors.joining("&"));
+        String uri = properties.baseUrl() + path + (suffix.isEmpty() ? "" : "?" + suffix);
         return send(HttpRequest.newBuilder()
-                .uri(URI.create(properties.baseUrl() + path))
+                .uri(URI.create(uri))
                 .timeout(Duration.ofMillis(properties.readTimeoutMs()))
                 .header("X-Service-Token", properties.serviceToken())
                 .GET()
                 .build());
+    }
+
+    public static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private HttpRequest build(String path, Object body) {
@@ -66,24 +81,29 @@ public class AiServiceClient {
             }
             JsonNode node = objectMapper.readTree(response.body());
             if (response.statusCode() >= 400) {
-                String message = node.path("detail").asText(node.path("message").asText("AI 服务拒绝了请求"));
-                throw new BusinessException(ErrorCode.UPSTREAM_FAILURE, message);
+                String message = node.path("detail").isTextual()
+                        ? node.path("detail").asText()
+                        : node.path("message").asText("AI 服务拒绝了请求");
+                message = message.length() > 200 ? message.substring(0, 200) : message;
+                ErrorCode code = switch (response.statusCode()) {
+                    case 400 -> ErrorCode.VALIDATION_FAILED;
+                    case 403 -> ErrorCode.FORBIDDEN;
+                    case 404 -> ErrorCode.NOT_FOUND;
+                    case 409 -> ErrorCode.IDEMPOTENCY_CONFLICT;
+                    case 422 -> ErrorCode.BUSINESS_RULE_VIOLATION;
+                    case 429 -> ErrorCode.RATE_LIMITED;
+                    default -> ErrorCode.UPSTREAM_FAILURE;
+                };
+                throw new BusinessException(code, message);
             }
             return node;
         } catch (java.net.http.HttpTimeoutException e) {
             throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "AI 服务响应超时");
         } catch (IOException e) {
-            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,
-                    "无法连接 AI 服务(" + properties.baseUrl() + "): " + e.getClass().getSimpleName()
-                            + " " + e.getMessage());
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "无法连接 AI 服务，请稍后重试");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "AI 调用被中断");
         }
-    }
-
-    public Map<String, Object> health() {
-        JsonNode node = get("/health");
-        return Map.of("status", node.path("status").asText("unknown"));
     }
 }

@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { renderKnowledgeMarkdown } from '../../src/features/knowledge/utils/markdown'
+import { renderCitedMarkdown, renderKnowledgeMarkdown } from '../../src/shared/utils/markdown'
 
 describe('知识正文安全阅读', () => {
+  it('助手和知识库交替渲染时，各自保留换行和链接规则', () => {
+    const source = '第一行\n第二行 [参考](https://example.org)'
+    const before = renderKnowledgeMarkdown(source)
+    const answer = renderCitedMarkdown(source, [])
+    expect(answer).toContain('<br>')
+    expect(answer).not.toContain('<a ')
+    expect(before).toContain('<a ')
+    expect(before).not.toContain('<br>')
+    expect(renderKnowledgeMarkdown(source)).toBe(before)
+  })
+
   it('渲染标题、完整段落和可打开的参考链接', () => {
     const html = renderKnowledgeMarkdown(
       '# 护理规范\n\n## 操作\n\n正文内容\n\nhttps://www.nhs.uk/conditions/pressure-sores/'

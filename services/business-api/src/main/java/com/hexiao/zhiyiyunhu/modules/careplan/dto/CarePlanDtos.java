@@ -39,7 +39,7 @@ public final class CarePlanDtos {
     }
 
     public record UpdateDraftRequest(List<PlanItemInput> items, LocalDate startDate, LocalDate endDate,
-                                     @Size(max = 500) String note, Integer version) {
+                                     @Size(max = 500) String note, @NotNull Integer version) {
     }
 
     public record PlanItemView(Long id, Long careItemId, String careItemName, String frequency,

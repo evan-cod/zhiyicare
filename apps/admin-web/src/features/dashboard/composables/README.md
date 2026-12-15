@@ -5,3 +5,4 @@
 - 统计、任务和详情分别使用请求代号实现 latest-request-wins；组件或 effect scope 销毁后使所有未完成请求失效。状态筛选触发任务重取，登录用户 ID 变化触发整页重取。
 - `useDashboard()` 公开 `overview`、`charts`、`loading`、`errorText`、`completionRate`、`bedRate`、`tasks`、`visibleTasks`、`tasksLoading`、`tasksError`、`taskStatusFilter`、`taskSearch`、`bedLabels`、`canSeeBed`、`taskPath`、`detailVisible`、`detailLoading`、`detailError`、`selectedDetail`，以及 `load`、`loadTasks`、`openDetail`、`closeDetail`。
 - 行为由 `tests/unit/dashboard-composable.test.ts` 固化，覆盖竞态、详情关闭、权限、筛选、比例计算、账号切换与销毁失效。
+- `useSystemOverview.ts` 读取系统管理员可见的账号、床位结构和已发布文档数量，处理请求失败、重试和卸载。

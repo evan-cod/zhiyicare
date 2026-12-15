@@ -1,7 +1,6 @@
 package com.hexiao.zhiyiyunhu.modules.file.application;
 
 import java.io.InputStream;
-import java.nio.file.Path;
 
 /**
  * 私有存储端口。实现必须保证：
@@ -19,6 +18,4 @@ public interface PrivateFileStorage {
     InputStream open(String storedKey);
 
     void delete(String storedKey);
-
-    Path root();
 }

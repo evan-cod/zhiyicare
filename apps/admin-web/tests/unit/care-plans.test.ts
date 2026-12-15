@@ -220,6 +220,13 @@ describe('护理计划纯表单逻辑', () => {
   it('任务生成范围从今天开始到第六天，覆盖七天', () => {
     expect(defaultGenerationRange(fixedNow())).toEqual({ fromDate: '2026-12-04', toDate: '2026-12-10' })
   })
+
+  it.each([
+    ['2026-12-15T15:59:59Z', '2026-12-15', '2026-12-21'],
+    ['2026-12-15T16:00:00Z', '2026-12-16', '2026-12-22']
+  ])('上海机构日期从 %s 计算', (instant, fromDate, toDate) => {
+    expect(defaultGenerationRange(new Date(instant))).toEqual({ fromDate, toDate })
+  })
 })
 
 describe('useCarePlans 老人与计划读取', () => {
@@ -238,7 +245,6 @@ describe('useCarePlans 老人与计划读取', () => {
     expect(mocks.listResidents).toHaveBeenCalledWith({ status: 'ACTIVE', size: 100 })
     expect(state.selectedResident.value).toBe(2)
     expect(state.plans.value).toEqual([existing])
-    expect(state.activePlan.value).toEqual(existing)
     expect(state.residentsError.value).toBe('')
     expect(mocks.error).not.toHaveBeenCalled()
   })

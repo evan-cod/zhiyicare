@@ -1,12 +1,12 @@
 import { http } from '@/shared/api/http'
 import type { PageResult } from '@/shared/types'
 
-export type ExecutionStatus =
+type ExecutionStatus =
   'DRAFT' | 'SUBMITTING' | 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'NEEDS_INPUT' | 'CANCELLED'
-export type ReviewStatus = 'NOT_READY' | 'PENDING' | 'NEEDS_MORE_INPUT' | 'CONFIRMED' | 'REJECTED'
+type ReviewStatus = 'NOT_READY' | 'PENDING' | 'NEEDS_MORE_INPUT' | 'CONFIRMED' | 'REJECTED'
 export type ReviewDecision = 'CONFIRMED' | 'REJECTED' | 'NEEDS_MORE_INPUT'
 
-export interface ReportFile {
+interface ReportFile {
   fileId: number
   originalName: string
   contentType: string
@@ -21,7 +21,7 @@ export interface ReportInput {
   locked: boolean
 }
 
-export interface ReportReview {
+interface ReportReview {
   decision: ReviewDecision
   comment?: string
   reviewerName: string
@@ -66,13 +66,32 @@ export interface MetricInput {
   referenceText?: string
 }
 
-export interface UploadedFile {
+interface UploadedFile {
   id: number
   originalName: string
   sha256: string
 }
 
+export interface ReportEvidence {
+  reportId: number
+  inputRevision: number
+  attempt: number
+  resultVersion: number
+  version: number
+  abnormalItems?: { name: string; rawValue: string; unit?: string; referenceText?: string; note?: string }[]
+  needsInput?: string[]
+  warnings?: { code: string; severity: string; message: string; sourceRef?: string }[]
+  sourceReferences?: {
+    fileId: string
+    status: string
+    method: string
+    charCount: number
+    pages?: { page?: number; method: string; confidence?: number; charCount: number }[]
+  }[]
+  modelMetadata?: { model?: string; promptVersion?: string; parserVersion?: string }
+}
 export const reportsApi = {
+  result: (id: number) => http.get<ReportEvidence>(`/reports/${id}/result`),
   list: (params: { residentId?: number; reviewStatus?: string; page?: number; size?: number }) =>
     http.get<PageResult<ReportListItem>>('/reports', params),
   get: (id: number) => http.get<Report>(`/reports/${id}`),
@@ -99,9 +118,9 @@ export const reportsApi = {
     id: number,
     decision: ReviewDecision,
     comment: string | undefined,
-    expected: { revision: number; attempt: number; resultVersion: number }
+    expected: { revision: number; attempt: number; resultVersion: number; version: number }
   ) => {
-    const qs = `?expectedRevision=${expected.revision}&expectedAttempt=${expected.attempt}&expectedResultVersion=${expected.resultVersion}`
+    const qs = `?expectedRevision=${expected.revision}&expectedAttempt=${expected.attempt}&expectedResultVersion=${expected.resultVersion}&expectedVersion=${expected.version}`
     return http.post(`/reports/${id}/reviews${qs}`, { decision, comment })
   }
 }

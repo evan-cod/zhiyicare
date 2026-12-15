@@ -49,32 +49,32 @@ public class FacilityController {
 
     @PostMapping("/buildings")
     public ApiResponse<Map<String, Long>> createBuilding(@Valid @RequestBody CreateBuildingRequest request) {
-        permissions.requirePermission("facility:manage");
-        return ApiResponse.of(Map.of("id", service.createBuilding(request)));
+        CurrentUserView actor = permissions.requirePermission("facility:manage");
+        return ApiResponse.of(Map.of("id", service.createBuilding(actor, request)));
     }
 
     @PostMapping("/floors")
     public ApiResponse<Map<String, Long>> createFloor(@Valid @RequestBody CreateFloorRequest request) {
-        permissions.requirePermission("facility:manage");
-        return ApiResponse.of(Map.of("id", service.createFloor(request)));
+        CurrentUserView actor = permissions.requirePermission("facility:manage");
+        return ApiResponse.of(Map.of("id", service.createFloor(actor, request)));
     }
 
     @PostMapping("/rooms")
     public ApiResponse<Map<String, Long>> createRoom(@Valid @RequestBody CreateRoomRequest request) {
-        permissions.requirePermission("facility:manage");
-        return ApiResponse.of(Map.of("id", service.createRoom(request)));
+        CurrentUserView actor = permissions.requirePermission("facility:manage");
+        return ApiResponse.of(Map.of("id", service.createRoom(actor, request)));
     }
 
     @PostMapping("/beds")
     public ApiResponse<Map<String, Long>> createBed(@Valid @RequestBody CreateBedRequest request) {
-        permissions.requirePermission("facility:manage");
-        return ApiResponse.of(Map.of("id", service.createBed(request)));
+        CurrentUserView actor = permissions.requirePermission("facility:manage");
+        return ApiResponse.of(Map.of("id", service.createBed(actor, request)));
     }
 
     @PatchMapping("/beds/{id}")
     public ApiResponse<Void> setBedStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest request) {
-        permissions.requirePermission("facility:manage");
-        service.setBedStatus(id, request.status());
+        CurrentUserView actor = permissions.requirePermission("facility:manage");
+        service.setBedStatus(actor, id, request.status());
         return ApiResponse.of(null);
     }
 }

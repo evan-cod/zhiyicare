@@ -1,6 +1,7 @@
 package com.hexiao.zhiyiyunhu.modules.aireport.domain;
 
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import java.time.LocalDateTime;
 
 @TableName("integration_submission")
@@ -23,6 +24,10 @@ public class IntegrationSubmission {
     private LocalDateTime nextRetryAt;
     private String lastError;
     private String jobId;
+    private String leaseOwner;
+    private LocalDateTime leaseExpiresAt;
+    @Version
+    private Integer version;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -48,6 +53,12 @@ public class IntegrationSubmission {
     public void setLastError(String lastError) { this.lastError = lastError; }
     public String getJobId() { return jobId; }
     public void setJobId(String jobId) { this.jobId = jobId; }
+    public String getLeaseOwner() { return leaseOwner; }
+    public void setLeaseOwner(String leaseOwner) { this.leaseOwner = leaseOwner; }
+    public LocalDateTime getLeaseExpiresAt() { return leaseExpiresAt; }
+    public void setLeaseExpiresAt(LocalDateTime leaseExpiresAt) { this.leaseExpiresAt = leaseExpiresAt; }
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer version) { this.version = version; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

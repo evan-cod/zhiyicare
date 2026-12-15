@@ -14,6 +14,8 @@ export interface Overview {
   todayCompletedTasks: number
   todayCancelledTasks: number
   caregiversCount: number
+  overdueTasks?: number
+  pendingReviews?: number
 }
 
 export interface TrendPoint {
@@ -32,7 +34,15 @@ export interface Charts {
   bedUsage: BedUsage[]
 }
 
+export interface SystemOverview {
+  activeUsers: number
+  enabledBeds: number
+  buildings: number
+  publishedDocuments: number
+  dataAsOf: string
+}
 export const dashboardApi = {
+  system: () => http.get<SystemOverview>('/dashboard/system'),
   overview: () => http.get<Overview>('/dashboard/overview'),
   charts: (days = 14) => http.get<Charts>('/dashboard/charts', { days })
 }

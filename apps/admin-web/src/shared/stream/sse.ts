@@ -10,7 +10,7 @@ export interface SseEvent {
   data: any
 }
 
-export interface StreamOptions {
+interface StreamOptions {
   url: string
   body: unknown
   headers?: Record<string, string>

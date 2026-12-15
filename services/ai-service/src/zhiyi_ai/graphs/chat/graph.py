@@ -22,8 +22,16 @@ from zhiyi_ai.graphs.chat.policies import MAX_STEPS
 from zhiyi_ai.graphs.chat.state import ChatState
 
 
+def _should_finalize(state: ChatState) -> bool:
+    return state.refused or state.steps >= MAX_STEPS
+
+
+def _after_validate(state: ChatState) -> str:
+    return "finalize" if state.refused else "route"
+
+
 def _after_route(state: ChatState) -> str:
-    if state.refused or state.steps >= MAX_STEPS:
+    if _should_finalize(state):
         return "finalize"
     if state.intent == "knowledge":
         return "retrieve"
@@ -35,29 +43,37 @@ def _after_route(state: ChatState) -> str:
 
 
 def _after_retrieve(state: ChatState) -> str:
-    if state.intent == "mixed" and not state.refused:
+    if _should_finalize(state):
+        return "finalize"
+    if state.intent == "mixed":
         return "business"
     return "compose"
+
+
+def _after_business(state: ChatState) -> str:
+    return "finalize" if _should_finalize(state) else "compose"
 
 
 def build_graph(container: Container):
     graph = StateGraph(ChatState)
 
-    graph.add_node("validate", partial(nodes.validate_context, container=container))
+    graph.add_node("validate", nodes.validate_context)
     graph.add_node("route", partial(nodes.route_intent, container=container))
     graph.add_node("retrieve", partial(nodes.retrieve_knowledge, container=container))
     graph.add_node("business", partial(nodes.query_business, container=container))
     graph.add_node("compose", partial(nodes.compose_answer, container=container))
-    graph.add_node("cite", partial(nodes.validate_citations, container=container))
-    graph.add_node("finalize", partial(nodes.finalize, container=container))
+    graph.add_node("cite", nodes.validate_citations)
+    graph.add_node("finalize", nodes.finalize)
 
     graph.add_edge(START, "validate")
-    graph.add_edge("validate", "route")
+    graph.add_conditional_edges("validate", _after_validate,
+                                {"route": "route", "finalize": "finalize"})
     graph.add_conditional_edges("route", _after_route,
                                 {"retrieve": "retrieve", "business": "business", "finalize": "finalize"})
     graph.add_conditional_edges("retrieve", _after_retrieve,
-                                {"business": "business", "compose": "compose"})
-    graph.add_edge("business", "compose")
+                                {"business": "business", "compose": "compose", "finalize": "finalize"})
+    graph.add_conditional_edges("business", _after_business,
+                                {"compose": "compose", "finalize": "finalize"})
     graph.add_edge("compose", "cite")
     graph.add_edge("cite", "finalize")
     graph.add_edge("finalize", END)

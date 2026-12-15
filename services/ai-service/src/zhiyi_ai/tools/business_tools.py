@@ -42,8 +42,10 @@ ALLOWED_TOOLS = {d["name"] for d in TOOL_DEFINITIONS}
 
 
 async def run_tool(container: Container, name: str, arguments: dict, user_context: dict) -> dict:
-    if name not in ALLOWED_TOOLS:
+    if not isinstance(name, str) or name not in ALLOWED_TOOLS:
         return {"error": "不允许的工具"}
+    if not isinstance(arguments, dict):
+        return {"error": "工具参数格式不正确"}
 
     if name == "dashboard_overview":
         data = await container.java.post("/internal/v1/ai/tools/dashboard", user_context)
@@ -58,7 +60,10 @@ async def run_tool(container: Container, name: str, arguments: dict, user_contex
         return data
 
     if name == "care_tasks_today":
-        status = arguments.get("status")
+        status = arguments.get("status") or None
+        allowed_statuses = {"PENDING", "IN_PROGRESS", "COMPLETED", "CANCELLED"}
+        if status is not None and status not in allowed_statuses:
+            return {"error": "不支持的任务状态"}
         data = await container.java.post("/internal/v1/ai/tools/care-tasks",
                                          {**user_context, "status": status})
         return data

@@ -11,11 +11,9 @@ export interface Me {
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    me: null as Me | null,
-    loading: false
+    me: null as Me | null
   }),
   getters: {
-    isLoggedIn: (s) => s.me !== null,
     isSupervisor: (s) => s.me?.roles.includes('SUPERVISOR') ?? false,
     isAdmin: (s) => s.me?.roles.includes('ADMIN') ?? false,
     isCaregiver: (s) => s.me?.roles.includes('CAREGIVER') ?? false,
@@ -24,19 +22,14 @@ export const useAuthStore = defineStore('auth', {
   },
   actions: {
     async fetchMe() {
-      this.loading = true
       try {
         this.me = await http.get<Me>('/auth/me')
       } catch {
         this.me = null
-      } finally {
-        this.loading = false
       }
-      return this.me
     },
     async login(username: string, password: string) {
       this.me = await http.post<Me>('/auth/login', { username, password })
-      return this.me
     },
     async logout() {
       try {

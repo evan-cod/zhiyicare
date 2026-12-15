@@ -1,13 +1,9 @@
-"""对话模型适配（OpenAI 兼容接口）。
-
-qwen4-max 等推理模型会在流式响应中先输出 reasoning_content，再接正文。
-本适配器把两者分开：正文进入回答，推理内容只统计长度，绝不返回给浏览器。
-"""
+"""OpenAI 兼容对话模型适配；推理内容与正文始终分离。"""
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import AsyncIterator, Sequence
 
 from openai import APIError, APITimeoutError, AsyncOpenAI
@@ -28,11 +24,9 @@ class ChatMessage:
 
 
 @dataclass
-class StreamChunk:
-    text: str = ""
-    reasoning_tokens: int = 0
+class CompletionResult:
+    text: str
     finish_reason: str | None = None
-    usage: dict = field(default_factory=dict)
 
 
 class ChatClient:
@@ -51,7 +45,7 @@ class ChatClient:
         *,
         temperature: float = 0.2,
         max_tokens: int | None = None,
-    ) -> AsyncIterator[StreamChunk]:
+    ) -> AsyncIterator[CompletionResult]:
         payload = [{"role": m.role, "content": m.content} for m in messages]
         try:
             stream = await self._client.chat.completions.create(
@@ -60,30 +54,33 @@ class ChatClient:
                 temperature=temperature,
                 max_tokens=max_tokens or self._settings.answer_max_tokens,
                 stream=True,
-                stream_options={"include_usage": True},
             )
             async with stream:
                 async for event in stream:
-                    choice = event.choices[0] if event.choices else None
-                    if choice is None:
-                        if event.usage:
-                            yield StreamChunk(usage={"completion_tokens": event.usage.completion_tokens,
-                                                     "prompt_tokens": event.usage.prompt_tokens})
+                    if not event.choices:
                         continue
-                    delta = choice.delta
-                    reasoning = getattr(delta, "reasoning_content", None) or ""
-                    yield StreamChunk(
-                        text=delta.content or "",
-                        reasoning_tokens=len(reasoning),
-                        finish_reason=choice.finish_reason,
-                    )
-        except (APITimeoutError, APIError) as exc:  # 上游故障与超时统一降级
+                    choice = event.choices[0]
+                    # 只转发正文和结束原因，忽略推理内容和统计帧。
+                    if choice.delta.content or choice.finish_reason:
+                        yield CompletionResult(choice.delta.content or "", choice.finish_reason)
+        except (APITimeoutError, APIError) as exc:
             logger.warning("对话模型调用失败: %s", exc)
             raise LlmUnavailable(str(exc)) from exc
 
     async def complete(self, messages: Sequence[ChatMessage], *, temperature: float = 0.1,
                        max_tokens: int | None = None) -> str:
-        """非流式调用，用于需要完整文本的内部步骤（如引用校验）。"""
+        result = await self.complete_detailed(
+            messages, temperature=temperature, max_tokens=max_tokens)
+        return result.text
+
+    async def complete_detailed(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        temperature: float = 0.1,
+        max_tokens: int | None = None,
+    ) -> CompletionResult:
+        """非流式调用，同时保留 finish_reason，供报告质量门识别截断。"""
         payload = [{"role": m.role, "content": m.content} for m in messages]
         try:
             result = await self._client.chat.completions.create(
@@ -92,7 +89,11 @@ class ChatClient:
                 temperature=temperature,
                 max_tokens=max_tokens or self._settings.answer_max_tokens,
             )
-            return result.choices[0].message.content or ""
+            choice = result.choices[0]
+            return CompletionResult(
+                text=choice.message.content or "",
+                finish_reason=choice.finish_reason,
+            )
         except (APITimeoutError, APIError) as exc:
             logger.warning("对话模型调用失败: %s", exc)
             raise LlmUnavailable(str(exc)) from exc

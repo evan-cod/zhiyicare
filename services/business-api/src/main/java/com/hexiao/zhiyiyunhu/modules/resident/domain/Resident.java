@@ -9,7 +9,6 @@ import java.time.LocalDateTime;
 public class Resident {
 
     public static final String STATUS_ACTIVE = "ACTIVE";
-    public static final String STATUS_LEFT = "LEFT";
 
     private Long id;
     private String residentNo;

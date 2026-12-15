@@ -2,6 +2,7 @@ package com.hexiao.zhiyiyunhu.modules.knowledge.application;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.hexiao.zhiyiyunhu.modules.file.api.FileAccessApi;
+import com.hexiao.zhiyiyunhu.modules.identity.api.CurrentUserView;
 import com.hexiao.zhiyiyunhu.modules.knowledge.api.KnowledgeApi;
 import com.hexiao.zhiyiyunhu.modules.knowledge.domain.KnowledgeDocument;
 import com.hexiao.zhiyiyunhu.modules.knowledge.domain.KnowledgeVersion;
@@ -64,6 +65,14 @@ public class KnowledgeService implements KnowledgeApi {
         return new CreatedDocument(doc.getId(), versionId);
     }
 
+    /** PDF/DOCX 原件先处于 STAGED；文档、初版和文件绑定在同一事务内提交。 */
+    @Transactional
+    public CreatedDocument createWithFile(Long actorId, CreateDocumentRequest req, Long fileId) {
+        KnowledgeDocument doc = insertDocument(actorId, req);
+        Long versionId = insertVersion(actorId, doc, 1, new CreateVersionRequest(null, fileId, true, null));
+        return new CreatedDocument(doc.getId(), versionId);
+    }
+
     private KnowledgeDocument insertDocument(Long actorId, CreateDocumentRequest req) {
         KnowledgeDocument doc = new KnowledgeDocument();
         doc.setTitle(req.title().trim());
@@ -104,18 +113,24 @@ public class KnowledgeService implements KnowledgeApi {
         if (hasText == (req.fileId() != null)) {
             throw BusinessException.rule("请提供正文或文件，两者只能选一");
         }
+        String fileSha256 = null;
         if (req.fileId() != null) {
             FileAccessApi.FileMeta file = fileAccessApi.find(req.fileId())
                     .orElseThrow(() -> BusinessException.notFound("文件不存在"));
             if (!actorId.equals(file.ownerUserId())) {
                 throw BusinessException.forbidden("无权使用该文件");
             }
-            fileAccessApi.attach("KNOWLEDGE", doc.getId(), List.of(req.fileId()));
+            if (file.sha256() == null || !file.sha256().matches("^[0-9a-fA-F]{64}$")) {
+                throw BusinessException.rule("文件摘要缺失，请重新上传后再创建版本");
+            }
+            fileAccessApi.attach(actorId, "KNOWLEDGE_SOURCE", "KNOWLEDGE", doc.getId(), List.of(req.fileId()));
+            fileSha256 = file.sha256().toLowerCase(java.util.Locale.ROOT);
         }
         KnowledgeVersion version = new KnowledgeVersion();
         version.setDocumentId(doc.getId());
         version.setVersionNo(nextNo);
         version.setFileId(req.fileId());
+        version.setFileSha256(fileSha256);
         version.setSourceText(hasText ? req.sourceText() : null);
         version.setIngestStatus(KnowledgeVersion.PENDING);
         version.setPublishStatus(KnowledgeVersion.UNPUBLISHED);
@@ -182,14 +197,17 @@ public class KnowledgeService implements KnowledgeApi {
     }
 
     @Transactional
-    public void markFailed(Long versionId, String message) {
+    public void markFailed(Long versionId, String code, String message) {
+        String safeCode = code != null && code.matches("^[A-Z][A-Z0-9_]{1,63}$") ? code : "INGEST_FAILED";
+        String safeMessage = message == null || message.isBlank() ? "索引生成失败，请检查正文或稍后重试" : message.strip();
+        safeMessage = safeMessage.replaceAll("[\\p{Cntrl}&&[^\\r\\n\\t]]", " ");
+        String error = safeCode + ": " + safeMessage;
         versionMapper.update(null, Wrappers.<KnowledgeVersion>lambdaUpdate()
                 .eq(KnowledgeVersion::getId, versionId)
                 .in(KnowledgeVersion::getIngestStatus, KnowledgeVersion.PENDING, KnowledgeVersion.RUNNING)
                 .ne(KnowledgeVersion::getPublishStatus, KnowledgeVersion.RETIRED)
                 .set(KnowledgeVersion::getIngestStatus, KnowledgeVersion.FAILED)
-                .set(KnowledgeVersion::getErrorMessage,
-                        message == null ? "索引失败" : message.substring(0, Math.min(message.length(), 480))));
+                .set(KnowledgeVersion::getErrorMessage, error.substring(0, Math.min(error.length(), 480))));
     }
 
     @Transactional
@@ -368,6 +386,28 @@ public class KnowledgeService implements KnowledgeApi {
         }
         return new ContentView(doc.getId(), version.getId(), version.getVersionNo(), doc.getTitle(),
                 version.getPublishStatus(), version.getSourceText(), version.getFileId() != null);
+    }
+
+    /** 通用文件元数据/原件下载复用同一权限：普通读者只能读当前发布 READY 版本的那个文件。 */
+    @Transactional(readOnly = true)
+    public void requireFileReadable(CurrentUserView actor, Long documentId, Long fileId) {
+        boolean canManage = actor.hasPermission("knowledge:manage");
+        if (!canManage && !actor.hasPermission("knowledge:read")) {
+            throw BusinessException.forbidden("没有读取知识文件的权限");
+        }
+        KnowledgeDocument doc = requireDocument(documentId);
+        if (canManage) {
+            return;
+        }
+        KnowledgeVersion active = doc.getActiveVersionId() == null ? null
+                : versionMapper.selectById(doc.getActiveVersionId());
+        if (!KnowledgeDocument.PUBLISHED.equals(doc.getStatus()) || active == null
+                || !documentId.equals(active.getDocumentId())
+                || !KnowledgeVersion.PUBLISHED.equals(active.getPublishStatus())
+                || !KnowledgeVersion.READY.equals(active.getIngestStatus())
+                || (fileId != null && !fileId.equals(active.getFileId()))) {
+            throw BusinessException.notFound("文件不存在或当前版本不可查看");
+        }
     }
 
     public KnowledgeVersion requireVersion(Long versionId) {

@@ -3,7 +3,7 @@ import { useAuthStore } from '@/stores/auth'
 import { residentsApi, type Resident } from '@/shared/api/residents'
 import { residentErrorMessage } from './errors'
 
-export interface ResidentFormState {
+interface ResidentFormState {
   name: string
   gender: Resident['gender']
   birthDate: string
@@ -17,7 +17,7 @@ export interface ResidentFormState {
   allergyNotes: string
 }
 
-export type ResidentSaveResult = 'created' | 'updated'
+type ResidentSaveResult = 'created' | 'updated'
 
 export function createResidentFormState(resident: Resident | null = null): ResidentFormState {
   return {
@@ -130,5 +130,5 @@ export function useResidentForm(open: MaybeRefOrGetter<boolean>, resident: Maybe
     saveRequest++
   })
 
-  return { form, fieldErrors, saving, errorText, canWrite, reset, cancel, submit }
+  return { form, fieldErrors, saving, errorText, cancel, submit }
 }

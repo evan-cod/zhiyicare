@@ -1,11 +1,11 @@
 # 私有文件与授权下载：应用用例
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
+| 文件 | 职责 |
 |---|---|
-| `FileApplicationService.java` | 用例编排、权限和事务边界；过大时按用例拆分 |
-| `FileQueryService.java` | 读取和数据范围过滤 |
-| `FileAssembler.java` | 领域/查询视图与 DTO 转换 |
+| `FileService.java` | STAGED 上传、owner/purpose/业务绑定、类型与大小限制、摘要登记、授权元数据和流式读取 |
+| `FileAccessAuthorization.java` | 按业务类型分派公开附件读取权限，不把存储键暴露给其他模块 |
+| `FileGrantProperties.java` | HMAC 密钥和短期有效期配置；密钥无公开默认值 |
+| `HmacFileGrantService.java` | 受控 JSON claims、HMAC-SHA256、受众/有效期校验；报告授权额外绑定 attempt 与幂等键 |
+| `PrivateFileStorage.java` | 私有卷读写、随机存储键、路径穿越防护和流式清理 |
 
-保存原件与摘要，提供 FileAccessApi；存储适配器使用私有卷；不允许任意路径或 URL。
+通用裸 fileId 内部内容下载已移除。知识和报告分别通过不可变版本坐标签发 `X-File-Grant`；Python 只能按已授权坐标取源文件。

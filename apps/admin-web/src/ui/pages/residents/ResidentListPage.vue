@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { revealListStart } from '@/ui/composables/interaction'
 import { computed, ref } from 'vue'
 import { useResidentList } from '@/features/residents/composables/useResidentList'
 import { careLevel, residentStatus } from '@/shared/constants/status'
@@ -61,21 +62,35 @@ async function unassign(resident: Resident, id: number, name: string) {
       <article>
         <span class="summary-icon"><UiIcon name="users" /></span>
         <div>
-          <span>符合筛选的档案</span><strong>{{ loading ? '—' : total }} <small>份</small></strong>
+          <span>符合筛选的档案</span><strong>{{ loading || errorText ? '—' : total }} <small>份</small></strong>
         </div>
       </article>
       <article>
-        <span class="summary-icon"><UiIcon name="heart" /></span>
+        <span
+          class="summary-icon"
+          :class="{ 'has-rate': !loading && !errorText && rows.length }"
+          :style="{ '--ui-share': !loading && !errorText && rows.length ? `${(100 * highCare) / rows.length}%` : '0%' }"
+          ><UiIcon name="heart"
+        /></span>
         <div>
-          <span>本页重点照护</span><strong>{{ highCare }} <small>位高护理老人</small></strong>
+          <span>本页重点照护</span
+          ><strong>{{ loading || errorText ? '—' : highCare }} <small>位高护理老人</small></strong>
         </div>
       </article>
       <article>
-        <span class="summary-icon"><UiIcon name="check-circle" /></span>
+        <span
+          class="summary-icon"
+          :class="{ 'has-rate': !loading && !errorText && rows.length }"
+          :style="{
+            '--ui-share': !loading && !errorText && rows.length ? `${(100 * assignedCount) / rows.length}%` : '0%'
+          }"
+          ><UiIcon name="check-circle"
+        /></span>
         <div>
           <span>本页已分配护理员</span
           ><strong
-            >{{ assignedCount }} <small>/ {{ rows.length }} 位</small></strong
+            >{{ loading || errorText ? '—' : assignedCount }}
+            <small>/ {{ loading || errorText ? '—' : rows.length }} 位</small></strong
           >
         </div>
       </article>
@@ -93,6 +108,7 @@ async function unassign(resident: Resident, id: number, name: string) {
         <label class="search-field"
           ><UiIcon name="search" /><input
             v-model="query.keyword"
+            type="search"
             aria-label="搜索老人姓名或档案号"
             placeholder="搜索姓名、档案号…" /></label
         ><select v-model="query.status" aria-label="档案状态" @change="resetAndLoad">
@@ -105,7 +121,7 @@ async function unassign(resident: Resident, id: number, name: string) {
       <div v-if="errorText || assignmentError" class="error-state" role="alert">
         {{ errorText || assignmentError }} <button class="btn small" @click="load">重试</button>
       </div>
-      <div v-if="loading" class="empty-state">正在整理老人档案…</div>
+      <div v-if="loading" class="empty-state" role="status" aria-busy="true">正在整理老人档案…</div>
       <div v-else-if="!rows.length" class="empty-state">
         <UiIcon name="users" :size="36" />
         <h3>暂无符合条件的档案</h3>
@@ -206,7 +222,7 @@ async function unassign(resident: Resident, id: number, name: string) {
           </tbody>
         </table>
       </div>
-      <footer class="pagination">
+      <footer class="pagination" @click="revealListStart">
         <span class="muted">共 {{ total }} 份档案 · 第 {{ query.page }} / {{ pageCount }} 页</span>
         <div class="row-actions">
           <button class="btn small" :disabled="query.page <= 1 || loading" @click="changePage(query.page - 1)">
@@ -262,6 +278,11 @@ async function unassign(resident: Resident, id: number, name: string) {
   </div>
 </template>
 <style scoped>
+@property --ui-share {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
 .resident-summary {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -282,6 +303,7 @@ async function unassign(resident: Resident, id: number, name: string) {
   background: var(--ui-cream);
 }
 .summary-icon {
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   background: white;
@@ -289,6 +311,13 @@ async function unassign(resident: Resident, id: number, name: string) {
   height: 38px;
   border-radius: 50%;
   color: var(--ui-blue);
+}
+.summary-icon.has-rate {
+  transition: --ui-share 480ms var(--ui-ease-out);
+  background:
+    linear-gradient(white, white) padding-box,
+    conic-gradient(var(--ui-blue) var(--ui-share), #dbe4ec 0) border-box;
+  border: 3px solid transparent;
 }
 .resident-summary article div {
   display: grid;

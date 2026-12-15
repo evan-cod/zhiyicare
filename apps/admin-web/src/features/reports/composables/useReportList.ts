@@ -3,12 +3,17 @@ import { residentsApi, type Resident } from '@/shared/api/residents'
 import { reportsApi, type ReportListItem } from '../api/reports'
 
 /** 报告登记簿、新建弹窗与老人候选加载；不包含任何路由或展示组件依赖。 */
-export function useReportList() {
+export function useReportList(pending = false) {
   const rows = ref<ReportListItem[]>([])
   const total = ref(0)
   const loading = ref(true)
   const listError = ref('')
-  const query = reactive({ residentId: undefined as number | undefined, reviewStatus: '', page: 1, size: 20 })
+  const query = reactive({
+    residentId: undefined as number | undefined,
+    reviewStatus: pending ? 'PENDING' : '',
+    page: 1,
+    size: 20
+  })
 
   const createVisible = ref(false)
   const creating = ref(false)

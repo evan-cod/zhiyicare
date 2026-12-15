@@ -2,7 +2,7 @@ import { ref, watch } from 'vue'
 import { careTasksApi, type TaskView } from '@/shared/api/careTasks'
 import { toast } from '@/ui/composables/toast'
 
-export type ExecutionResult = 'NORMAL' | 'ABNORMAL' | 'NEEDS_FOLLOW_UP'
+type ExecutionResult = 'NORMAL' | 'ABNORMAL' | 'NEEDS_FOLLOW_UP'
 
 interface TaskExecutionOptions {
   task: () => TaskView | null

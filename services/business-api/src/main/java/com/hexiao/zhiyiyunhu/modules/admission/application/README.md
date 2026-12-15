@@ -1,11 +1,3 @@
 # 入住转床与退住：应用用例
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
-|---|---|
-| `AdmissionApplicationService.java` | 用例编排、权限和事务边界；过大时按用例拆分 |
-| `AdmissionQueryService.java` | 读取和数据范围过滤 |
-| `AdmissionAssembler.java` | 领域/查询视图与 DTO 转换 |
-
-拥有入住占用事务；调用 FacilityApi 检查可用性，ResidentApi 检查老人；处理计划和未完成任务必须显式编排。
+退住事务锁定入住记录、当前入住关系和老人档案。退住前要求护理计划已归档，且待执行/执行中任务已完成或取消；失败会原子拒绝，不自动改变护理任务。各模块通过 `CarePlanApi`、`CareTaskApi` 和 `ResidentAccessApi` 协作，不跨模块访问 Mapper。

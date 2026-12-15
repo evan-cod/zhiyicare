@@ -3,7 +3,7 @@
  * 页面里禁止再各自写 Record<string, string> 的中文映射。
  */
 
-export type Tone = 'jade' | 'amber' | 'coral' | 'iris' | 'cyan' | 'neutral'
+type Tone = 'jade' | 'amber' | 'coral' | 'iris' | 'neutral'
 
 export interface StatusMeta {
   label: string

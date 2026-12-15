@@ -2,6 +2,7 @@
 import argparse
 import http.cookiejar
 import json
+import os
 from pathlib import Path
 import urllib.error
 import urllib.request
@@ -9,8 +10,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[2]
-STATE = ROOT / '.local/docker-verify-state.json'
-BASE = 'http://127.0.0.1:18080'
+STATE = Path(os.environ.get('ZYHH_VERIFY_STATE', ROOT / '.local/docker-verify-state.json'))
+BASE = os.environ.get('ZYHH_VERIFY_BASE', 'http://127.0.0.1:18080').rstrip('/')
 
 
 class Client:
@@ -46,13 +47,50 @@ class Client:
 
 def check(s, c, a, state):
     rid, tid = state['residentId'], state['taskId']
+    assert 'care-task:execute' not in s.request('/api/v1/auth/me')['permissions']
+    assert 'care-task:execute' in c.request('/api/v1/auth/me')['permissions']
     assert s.request(f'/api/v1/residents/{rid}')['name'] == state['name']
     assert c.request(f'/api/v1/residents/{rid}')['id'] == rid
+    s.request('/api/v1/care-plans', {'residentId': rid, 'startDate': datetime.now(ZoneInfo('Asia/Shanghai')).date().isoformat(),
+        'items': [{'careItemId': state['careItemId'], 'frequency': '每天', 'timeSlots': '09:00',
+                   'assigneeId': 1}]}, status=422)
     a.request(f'/api/v1/residents/{rid}', status=403)
-    assert c.request(f'/api/v1/care-tasks/{tid}')['task']['status'] == 'COMPLETED'
-    s.request('/api/v1/dashboard/overview')
-    s.request('/api/v1/dashboard/charts')
-    print('PASS: 三角色登录、数据权限、已保存档案、已完成任务、首页接口')
+    detail = c.request(f'/api/v1/care-tasks/{tid}')
+    assert detail['task']['status'] == 'COMPLETED'
+    assert any(row['action'] == 'COMPLETE' for row in detail['records'])
+    assert c.request(f"/api/v1/care-tasks/{state['cancelledTaskId']}")['task']['status'] == 'CANCELLED'
+    assert s.request(f"/api/v1/care-plans/{state['planId']}")['status'] == 'ARCHIVED'
+    discharge_audit = s.request(f"/api/v1/audit-events?objectType=ADMISSION&objectId={state['admissionId']}&residentId={rid}")
+    assert any(row['action'] == 'ADMISSION_DISCHARGE' for row in discharge_audit['items'])
+    s.request(f'/api/v1/care-tasks/{tid}/start', method='POST', status=403)
+
+    supervisor = s.request('/api/v1/dashboard/overview')
+    assert supervisor['scope'] == 'ALL' and supervisor['overdueTasks'] >= 0
+    assert len(s.request('/api/v1/dashboard/charts?days=14')['taskTrend']) == 14
+    s.request('/api/v1/dashboard/system', status=403)
+    caregiver_charts = c.request('/api/v1/dashboard/charts?days=14')
+    assert len(caregiver_charts['taskTrend']) == 14 and caregiver_charts['bedUsage'] == []
+    c.request('/api/v1/dashboard/system', status=403)
+    a.request('/api/v1/dashboard/overview', status=403)
+    system = a.request('/api/v1/dashboard/system')
+    assert {'activeUsers', 'enabledBeds', 'buildings', 'publishedDocuments', 'dataAsOf'} <= system.keys()
+    assert 'occupiedBeds' not in system and 'totalResidents' not in system
+
+    query = f'/api/v1/audit-events?objectType=CARE_TASK&objectId={tid}&residentId={rid}'
+    supervisor_events = s.request(query)
+    caregiver_events = c.request(query)
+    admin_events = a.request(query)
+    assert {row['action'] for row in supervisor_events['items']} >= {'CARE_TASK_START', 'CARE_TASK_COMPLETE'}
+    assert {row['action'] for row in caregiver_events['items']} >= {'CARE_TASK_START', 'CARE_TASK_COMPLETE'}
+    caregiver_discharge = c.request(f"/api/v1/audit-events?objectType=ADMISSION&objectId={state['admissionId']}&residentId={rid}")
+    assert caregiver_discharge['total'] == 0
+    assert admin_events['total'] == 0
+    assert '合成部署验收完成' not in json.dumps(supervisor_events, ensure_ascii=False)
+
+    overdue = c.request(f'/api/v1/care-tasks?overdue=true&residentId={rid}')
+    assert all(item['status'] in {'PENDING', 'IN_PROGRESS'} for item in overdue['items'])
+    assert all(item['id'] != tid for item in overdue['items'])
+    print('PASS: 三角色会话与数据范围、主管不可执行、管理员统计隔离、逾期过滤、任务/退住审计和分页趋势')
 
 
 def main():
@@ -92,13 +130,27 @@ def main():
     assert second['totalCreated'] == 0 and second['totalExisting'] == 2, second
     tasks = c.request(f'/api/v1/care-tasks?residentId={rid}')
     tid = tasks['items'][0]['id']
+    open_task = next(task for task in tasks['items'] if task['id'] != tid)
     c.request(f'/api/v1/care-tasks/{tid}/start', method='POST')
     c.request(f'/api/v1/care-tasks/{tid}/complete', {'result': 'NORMAL', 'note': '合成部署验收完成'})
+    blocked_plan = s.request(f'/api/v1/admissions/{admission}/discharge',
+                             {'note': '合成退住验收'}, status=422)
+    assert '归档' in blocked_plan['error']['message'], blocked_plan
+    s.request(f'/api/v1/care-plans/{plan}/archive', method='POST')
+    blocked_task = s.request(f'/api/v1/admissions/{admission}/discharge',
+                             {'note': '合成退住验收'}, status=422)
+    assert '未完成' in blocked_task['error']['message'], blocked_task
+    s.request(f"/api/v1/care-tasks/{open_task['id']}/cancel", {'reason': '退住前显式清理合成任务'})
     s.request(f'/api/v1/admissions/{admission}/discharge', {'note': '合成退住验收'})
-    state = {'residentId': rid, 'taskId': tid, 'name': name}
+    blocked_plan = {'residentId': rid, 'startDate': today, 'endDate': today,
+                    'items': [{'careItemId': item, 'frequency': '每天', 'timeSlots': '09:00',
+                               'assigneeId': caregiver['id']}]}
+    s.request('/api/v1/care-plans', blocked_plan, status=422)
+    state = {'residentId': rid, 'taskId': tid, 'cancelledTaskId': open_task['id'], 'planId': plan, 'admissionId': admission,
+             'careItemId': item, 'name': name}
     STATE.write_text(json.dumps(state, ensure_ascii=False))
     check(s, c, a, state)
-    print('PASS: 档案创建与分配、入住转床退住、计划发布、任务生成与防重、护理员执行')
+    print('PASS: 档案创建与分配、入住转床、任务生成与防重、计划/任务显式收尾、退住后禁止新护理计划')
 
 
 if __name__ == '__main__':

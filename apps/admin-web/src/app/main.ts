@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import '@fontsource-variable/figtree'
 import '@/ui/styles/foundation.css'
+import '@/ui/styles/interactions.css'
 import App from './App.vue'
 import router from '@/router'
 

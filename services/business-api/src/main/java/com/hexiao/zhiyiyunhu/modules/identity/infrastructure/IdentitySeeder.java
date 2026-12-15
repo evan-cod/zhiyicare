@@ -68,7 +68,7 @@ public class IdentitySeeder implements ApplicationRunner {
                 "facility:read", "facility:manage",
                 "admission:read", "admission:manage",
                 "care-plan:read", "care-plan:manage",
-                "care-task:read", "care-task:create", "care-task:execute", "care-task:manage",
+                "care-task:read", "care-task:create", "care-task:manage",
                 "dashboard:read", "knowledge:read", "knowledge:manage",
                 "report:read", "report:create", "report:review", "ai:chat", "audit:read"});
 

@@ -47,14 +47,14 @@ public class AdmissionController {
         CurrentUserView user = permissions.requirePermission("admission:read");
         // 数据范围：先校验老人是否在可访问范围内
         residentService.requireAccessible(user, id);
-        return ApiResponse.of(service.historyOf(id));
+        return ApiResponse.of(service.historyOf(user, id));
     }
 
     @GetMapping("/residents/{id}/admission")
     public ApiResponse<AdmissionView> current(@PathVariable Long id) {
         CurrentUserView user = permissions.requirePermission("admission:read");
         residentService.requireAccessible(user, id);
-        return ApiResponse.of(service.currentOf(id));
+        return ApiResponse.of(service.currentOf(user, id));
     }
 
     @PostMapping("/admissions/{id}/transfer")
@@ -67,7 +67,7 @@ public class AdmissionController {
     @PostMapping("/admissions/{id}/discharge")
     public ApiResponse<Void> discharge(@PathVariable Long id, @RequestBody(required = false) DischargeRequest request) {
         CurrentUserView user = permissions.requirePermission("admission:manage");
-        service.discharge(user.id(), id, request == null ? null : request.note());
+        service.discharge(user, id, request == null ? null : request.note());
         return ApiResponse.of(null);
     }
 

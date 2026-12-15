@@ -63,12 +63,8 @@ export function useResidentList() {
     formOpen.value = true
   }
 
-  function closeForm() {
-    formOpen.value = false
-  }
-
   function saved() {
-    closeForm()
+    formOpen.value = false
     return load()
   }
 
@@ -115,7 +111,6 @@ export function useResidentList() {
     changePage,
     openCreate,
     openEdit,
-    closeForm,
     saved,
     removeAssignment
   }

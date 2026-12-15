@@ -9,6 +9,7 @@ import com.hexiao.zhiyiyunhu.modules.aireport.domain.ReportInput;
 import com.hexiao.zhiyiyunhu.modules.aireport.domain.ReportInputFile;
 import com.hexiao.zhiyiyunhu.modules.aireport.domain.ReportReview;
 import com.hexiao.zhiyiyunhu.modules.aireport.domain.ReportStatus;
+import com.hexiao.zhiyiyunhu.modules.aireport.dto.ReportDtos.CancelResponse;
 import com.hexiao.zhiyiyunhu.modules.aireport.dto.ReportDtos.CreateReportRequest;
 import com.hexiao.zhiyiyunhu.modules.aireport.dto.ReportDtos.FileView;
 import com.hexiao.zhiyiyunhu.modules.aireport.dto.ReportDtos.InputView;
@@ -41,15 +42,7 @@ import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 报告业务状态机。
- *
- * 不变量：
- * 1. 输入版本不可变：提交后该 revision 的内容不再修改，补充资料一律新建 revision。
- * 2. 审核绑定 (revision, attempt, resultVersion)，任一不符即为错位，拒绝写入。
- * 3. 执行状态与审核状态分离，NEEDS_INPUT 与 NEEDS_MORE_INPUT 不共用字段。
- * 4. 审核结论不会修改护理计划，也不会被后续回调改写。
- */
+/** 报告业务状态机；输入不可变，执行与审核使用两条独立状态轴。 */
 @Service
 public class ReportService {
 
@@ -86,7 +79,7 @@ public class ReportService {
         this.clock = clock;
     }
 
-    // ---------------- 创建与输入 ----------------
+    // ---------------- 创建与不可变输入 ----------------
 
     @Transactional
     public Long create(CurrentUserView actor, CreateReportRequest req) {
@@ -111,41 +104,29 @@ public class ReportService {
         return report.getId();
     }
 
-    /**
-     * 保存当前饭稿输入。
-     * 只有 DRAFT 或上一轮已终结（FAILED/NEEDS_INPUT/CANCELLED）才允许直接改当前版本；
-     * 已有分析结果时不允许原地修改，必须通过要求补充资料创建新 revision。
-     */
     @Transactional
     public void saveInput(CurrentUserView actor, Long reportId, SaveInputRequest req) {
         AiReport report = requireAccessible(actor, reportId);
-        if (ReportStatus.Review.PENDING.equals(report.getReviewStatus())
-                || ReportStatus.Review.CONFIRMED.equals(report.getReviewStatus())) {
-            throw BusinessException.rule("当前版本已有分析结果，如需修改请由主管要求补充资料后重新分析");
-        }
-        if (!ReportStatus.Execution.TERMINAL.contains(report.getExecutionStatus())
-                && !ReportStatus.Execution.DRAFT.equals(report.getExecutionStatus())) {
-            throw BusinessException.rule("分析进行中，暂不能修改输入");
-        }
         ReportInput input = currentInput(report);
-        if (ReportInput.SUBMITTED.equals(input.getStatus())) {
-            throw BusinessException.rule("已提交的输入版本不可修改，请创建新的输入版本");
+        if (!ReportStatus.Execution.DRAFT.equals(report.getExecutionStatus())
+                || !ReportInput.DRAFT.equals(input.getStatus())) {
+            throw BusinessException.rule("只有未提交的 DRAFT 输入可以修改，已提交内容请通过新版本补充");
         }
         applyInput(input, req, actor, req.fileIds());
     }
 
-    /** 主管要求补充资料：新建 revision，旧输入与旧结果保留可追溯。 */
+    /** NEEDS_INPUT 与指定审核结论都必须通过显式 revisions 进入新草稿。 */
     @Transactional
     public int createRevision(CurrentUserView actor, Long reportId, SaveInputRequest req) {
         AiReport report = requireAccessible(actor, reportId);
-        if (!ReportStatus.Review.NEEDS_MORE_INPUT.equals(report.getReviewStatus())
-                && !ReportStatus.Execution.NEEDS_INPUT.equals(report.getExecutionStatus())) {
-            throw BusinessException.rule("只有主管要求补充资料或 AI 无法读取输入时才能创建新版本");
+        boolean allowed = ReportStatus.Execution.NEEDS_INPUT.equals(report.getExecutionStatus())
+                || ReportStatus.Review.NEEDS_MORE_INPUT.equals(report.getReviewStatus())
+                || ReportStatus.Review.REJECTED.equals(report.getReviewStatus())
+                || ReportStatus.Review.CONFIRMED.equals(report.getReviewStatus());
+        if (!allowed) {
+            throw BusinessException.rule("当前状态不能创建修订；执行失败或已取消请使用 retry，其余状态请先完成本轮流程");
         }
-        return newRevision(report, actor, req);
-    }
 
-    private int newRevision(AiReport report, CurrentUserView actor, SaveInputRequest req) {
         int next = report.getCurrentRevision() + 1;
         ReportInput input = new ReportInput();
         input.setReportId(report.getId());
@@ -155,12 +136,16 @@ public class ReportService {
         inputMapper.insert(input);
 
         report.setCurrentRevision(next);
-        // 新一轮输入：执行回到 DRAFT，审核回到 NOT_READY；旧结果不被覆盖，仍可按版本查回
         report.setExecutionStatus(ReportStatus.Execution.DRAFT);
         report.setReviewStatus(ReportStatus.Review.NOT_READY);
+        report.setCurrentAttempt(0);
+        report.setCurrentJobId(null);
         report.setCurrentResultVersion(0);
+        report.setCurrentResultRef(null);
         report.setSummary(null);
-        reportMapper.updateById(report);
+        report.setSubmittedBy(null);
+        report.setSubmittedAt(null);
+        updateReportOrConflict(report, "报告已被其他操作更新，请刷新后创建修订");
         applyInput(input, req, actor, req.fileIds());
         return next;
     }
@@ -170,68 +155,95 @@ public class ReportService {
         input.setMetricsJson(writeMetrics(req.metrics()));
         inputMapper.updateById(input);
 
-        // 绑定文件到本报告：只允许尚未绑定或已绑定到本报告的文件
         if (fileIds != null) {
             for (Long fileId : fileIds) {
                 FileMeta meta = fileAccessApi.find(fileId)
                         .orElseThrow(() -> BusinessException.notFound("文件不存在：" + fileId));
-                if ("ATTACHED".equals(meta.status()) && !fileAccessApi.isAttachedTo(fileId, BUSINESS_TYPE, input.getReportId())) {
+                if ("ATTACHED".equals(meta.status())
+                        && !fileAccessApi.isAttachedTo(fileId, BUSINESS_TYPE, input.getReportId())) {
                     throw BusinessException.conflict("文件已绑定到其他业务对象，不能复用");
                 }
             }
-            fileAccessApi.attach(BUSINESS_TYPE, input.getReportId(), fileIds);
-            inputFileMapper.delete(Wrappers.<ReportInputFile>lambdaQuery().eq(ReportInputFile::getInputId, input.getId()));
+            fileAccessApi.attach(actor.id(), "REPORT_INPUT", BUSINESS_TYPE, input.getReportId(), fileIds);
+            inputFileMapper.delete(Wrappers.<ReportInputFile>lambdaQuery()
+                    .eq(ReportInputFile::getInputId, input.getId()));
             int order = 0;
             for (Long fileId : fileIds) {
                 ReportInputFile link = new ReportInputFile();
                 link.setInputId(input.getId());
                 link.setFileId(fileId);
+                FileMeta meta = fileAccessApi.find(fileId)
+                        .orElseThrow(() -> BusinessException.notFound("文件不存在：" + fileId));
+                if (meta.sha256() == null || !meta.sha256().matches("^[0-9a-fA-F]{64}$")) {
+                    throw BusinessException.rule("附件缺少完整性摘要，请重新上传");
+                }
+                link.setFileSha256(meta.sha256().toLowerCase(java.util.Locale.ROOT));
                 link.setSortOrder(order++);
                 inputFileMapper.insert(link);
             }
         }
     }
 
-    // ---------------- 提交 ----------------
+    // ---------------- 提交、重试与取消 ----------------
 
-    /**
-     * 提交分析：冻结当前输入版本、attempt+1、写 outbox。
-     * 真正投递由调度器完成；审核状态在此刻回到 NOT_READY 是错误做法——结果尚未产生，
-     * 但旧的审核结论仍然有效存在，故只在结果到达后才置 PENDING。
-     */
+    /** 仅未提交的 DRAFT 可 submit；失败后的同输入重跑必须走 retry。 */
     @Transactional
     public SubmitResponse submit(CurrentUserView actor, Long reportId) {
         AiReport report = requireAccessible(actor, reportId);
-        if (ReportStatus.Review.PENDING.equals(report.getReviewStatus())) {
-            throw BusinessException.rule("当前结果等待审核，不能重复提交；如需新版本请先由主管处理");
+        ReportInput input = currentInput(report);
+        if (!ReportStatus.Execution.DRAFT.equals(report.getExecutionStatus())
+                || !ReportInput.DRAFT.equals(input.getStatus())) {
+            throw BusinessException.rule("submit 只接受未提交的 DRAFT；失败或取消请使用 retry，补充输入请创建修订");
         }
-        if (!ReportStatus.Execution.TERMINAL.contains(report.getExecutionStatus())
-                && !ReportStatus.Execution.DRAFT.equals(report.getExecutionStatus())) {
-            throw BusinessException.rule("分析进行中，请等待结果或先取消");
+        return startAttempt(report, input, actor, true);
+    }
+
+    /** 仅 FAILED/CANCELLED 可 retry，复用同一 SUBMITTED 输入并创建新 attempt。 */
+    @Transactional
+    public SubmitResponse retry(CurrentUserView actor, Long reportId) {
+        AiReport report = requireAccessible(actor, reportId);
+        if (!ReportStatus.Execution.FAILED.equals(report.getExecutionStatus())
+                && !ReportStatus.Execution.CANCELLED.equals(report.getExecutionStatus())) {
+            throw BusinessException.rule("只有 FAILED 或 CANCELLED 可以重试；其他状态请按修订或审核流程处理");
         }
         ReportInput input = currentInput(report);
+        if (!ReportInput.SUBMITTED.equals(input.getStatus())) {
+            throw BusinessException.rule("重试必须复用已冻结的输入版本");
+        }
+        return startAttempt(report, input, actor, false);
+    }
+
+    private SubmitResponse startAttempt(AiReport report, ReportInput input,
+                                        CurrentUserView actor, boolean freezeInput) {
         List<Long> fileIds = fileIdsOf(input.getId());
         boolean hasManual = input.getManualText() != null && !input.getManualText().isBlank();
         boolean hasMetrics = input.getMetricsJson() != null && !"[]".equals(input.getMetricsJson());
         if (fileIds.isEmpty() && !hasManual && !hasMetrics) {
             throw BusinessException.rule("报告没有任何输入内容，请上传文件或填写文字与指标");
         }
-        // 校验文件确实属于本报告，防止提交时夹带他人文件
         if (!fileIds.isEmpty()) {
-            fileAccessApi.requireAttached(BUSINESS_TYPE, report.getId(), fileIds);
+            fileDescriptorsOf(report.getId(), input.getId());
         }
 
         int attempt = report.getCurrentAttempt() + 1;
-        input.setStatus(ReportInput.SUBMITTED);
-        input.setSubmittedAt(LocalDateTime.now(clock));
-        inputMapper.updateById(input);
+        if (freezeInput) {
+            input.setStatus(ReportInput.SUBMITTED);
+            input.setSubmittedAt(LocalDateTime.now(clock));
+            if (inputMapper.updateById(input) != 1) {
+                throw new BusinessException(ErrorCode.VERSION_CONFLICT, "输入已被其他操作更新，请刷新后重试");
+            }
+        }
 
         report.setExecutionStatus(ReportStatus.Execution.SUBMITTING);
+        report.setReviewStatus(ReportStatus.Review.NOT_READY);
         report.setCurrentAttempt(attempt);
         report.setCurrentJobId(null);
+        report.setCurrentResultVersion(0);
+        report.setCurrentResultRef(null);
+        report.setSummary(null);
         report.setSubmittedBy(actor.id());
         report.setSubmittedAt(LocalDateTime.now(clock));
-        reportMapper.updateById(report);
+        updateReportOrConflict(report, "报告已被其他操作更新，请刷新后提交");
 
         IntegrationSubmission submission = new IntegrationSubmission();
         submission.setSubmissionType("REPORT_ANALYSIS");
@@ -242,36 +254,79 @@ public class ReportService {
         submission.setStatus(IntegrationSubmission.PENDING);
         submission.setAttemptCount(0);
         submissionMapper.insert(submission);
-
         return new SubmitResponse(report.getId(), report.getCurrentRevision(), attempt,
                 ReportStatus.Execution.SUBMITTING);
     }
 
+    /** 本地取消先提交；控制器在事务返回后再尽力通知 AI，远端失败不会恢复执行状态。 */
+    @Transactional
+    public CancelResponse cancel(CurrentUserView actor, Long reportId) {
+        AiReport report = requireAccessible(actor, reportId);
+        if (!List.of(ReportStatus.Execution.SUBMITTING, ReportStatus.Execution.QUEUED,
+                ReportStatus.Execution.RUNNING).contains(report.getExecutionStatus())) {
+            throw BusinessException.rule("只有提交中、排队中或分析中的报告可以取消");
+        }
+        report.setExecutionStatus(ReportStatus.Execution.CANCELLED);
+        report.setReviewStatus(ReportStatus.Review.NOT_READY);
+        updateReportOrConflict(report, "报告状态已变化，请刷新后重试");
+
+        // 使尚未投递或投递中的当前 outbox 立即终止；旧 owner 的 finalize 会因租约/版本不符失败。
+        submissionMapper.update(null, Wrappers.<IntegrationSubmission>lambdaUpdate()
+                .eq(IntegrationSubmission::getBusinessId, reportId)
+                .eq(IntegrationSubmission::getInputRevision, report.getCurrentRevision())
+                .eq(IntegrationSubmission::getAttempt, report.getCurrentAttempt())
+                .in(IntegrationSubmission::getStatus, IntegrationSubmission.PENDING,
+                        IntegrationSubmission.RETRY_WAIT, IntegrationSubmission.DELIVERING)
+                .set(IntegrationSubmission::getStatus, IntegrationSubmission.EXHAUSTED)
+                .set(IntegrationSubmission::getLastError, "用户已取消本轮分析")
+                .set(IntegrationSubmission::getNextRetryAt, null)
+                .set(IntegrationSubmission::getLeaseOwner, null)
+                .set(IntegrationSubmission::getLeaseExpiresAt, null)
+                .setSql("version = version + 1"));
+        return new CancelResponse(reportId, report.getCurrentRevision(), report.getCurrentAttempt(),
+                ReportStatus.Execution.CANCELLED, report.getCurrentJobId());
+    }
+
     // ---------------- 审核 ----------------
 
-    /**
-     * 主管审核。绑定当前 (revision, attempt, resultVersion)：
-     * 结果已被新一轮分析替换时，用旧版本结论提交会被拒绝，防止审核错位。
-     */
     @Transactional
     public void review(CurrentUserView actor, Long reportId, String decision, String comment,
-                       Integer expectedRevision, Integer expectedAttempt, Integer expectedResultVersion) {
+                       Integer expectedRevision, Integer expectedAttempt,
+                       Integer expectedResultVersion, Integer expectedVersion) {
         AiReport report = requireAccessible(actor, reportId);
+        if (expectedRevision == null || expectedAttempt == null
+                || expectedResultVersion == null || expectedVersion == null) {
+            throw BusinessException.invalid(
+                    "expectedRevision、expectedAttempt、expectedResultVersion、expectedVersion 均为必填");
+        }
         if (!ReportStatus.Review.PENDING.equals(report.getReviewStatus())) {
             throw BusinessException.rule("当前没有待审核的结果");
         }
-        if (expectedRevision != null && !Objects.equals(expectedRevision, report.getCurrentRevision())) {
+        if (!Objects.equals(expectedRevision, report.getCurrentRevision())) {
             throw new BusinessException(ErrorCode.VERSION_CONFLICT, "报告的输入版本已更新，请刷新后重新审核");
         }
-        if (expectedAttempt != null && !Objects.equals(expectedAttempt, report.getCurrentAttempt())) {
+        if (!Objects.equals(expectedAttempt, report.getCurrentAttempt())) {
             throw new BusinessException(ErrorCode.VERSION_CONFLICT, "分析尝试已更新，请刷新后重新审核");
         }
-        if (expectedResultVersion != null && !Objects.equals(expectedResultVersion, report.getCurrentResultVersion())) {
+        if (!Objects.equals(expectedResultVersion, report.getCurrentResultVersion())) {
             throw new BusinessException(ErrorCode.VERSION_CONFLICT, "分析结果版本已更新，请刷新后重新审核");
+        }
+        if (!Objects.equals(expectedVersion, report.getVersion())) {
+            throw new BusinessException(ErrorCode.VERSION_CONFLICT, "报告已被其他操作更新，请刷新后重新审核");
         }
         if ("NEEDS_MORE_INPUT".equals(decision) && (comment == null || comment.isBlank())) {
             throw BusinessException.invalid("要求补充资料时必须说明需要补充的内容");
         }
+
+        String nextReviewStatus = switch (decision) {
+            case "CONFIRMED" -> ReportStatus.Review.CONFIRMED;
+            case "REJECTED" -> ReportStatus.Review.REJECTED;
+            case "NEEDS_MORE_INPUT" -> ReportStatus.Review.NEEDS_MORE_INPUT;
+            default -> throw BusinessException.invalid("不支持的审核结论：" + decision);
+        };
+        report.setReviewStatus(nextReviewStatus);
+        // 先做乐观锁更新，再追加历史；即使绕过 Spring 代理的直接调用也不会在 0 行时留下审核记录。
+        updateReportOrConflict(report, "审核时报告已被其他操作更新，未保存审核结论");
 
         ReportReview review = new ReportReview();
         review.setReportId(reportId);
@@ -282,18 +337,16 @@ public class ReportService {
         review.setComment(comment);
         review.setReviewerId(actor.id());
         reviewMapper.insert(review);
-
-        report.setReviewStatus(switch (decision) {
-            case "CONFIRMED" -> ReportStatus.Review.CONFIRMED;
-            case "REJECTED" -> ReportStatus.Review.REJECTED;
-            case "NEEDS_MORE_INPUT" -> ReportStatus.Review.NEEDS_MORE_INPUT;
-            default -> throw BusinessException.invalid("不支持的审核结论：" + decision);
-        });
-        reportMapper.updateById(report);
-        // 审核结论不修改护理计划；是否调整由主管在护理计划模块单独操作
+        // 审核结论不修改护理计划。
     }
 
-    // ---------------- 查询 ----------------
+    private void updateReportOrConflict(AiReport report, String message) {
+        if (reportMapper.updateById(report) != 1) {
+            throw new BusinessException(ErrorCode.VERSION_CONFLICT, message);
+        }
+    }
+
+    // ---------------- 查询与老人数据范围 ----------------
 
     public PageResult<ReportListItem> list(CurrentUserView actor, Long residentId, String reviewStatus,
                                            long page, long size) {
@@ -322,19 +375,27 @@ public class ReportService {
         List<FileView> files = filesOf(input.getId());
         InputView inputView = new InputView(input.getRevision(), input.getStatus(), input.getManualText(),
                 files, ReportInput.SUBMITTED.equals(input.getStatus()));
-        List<ReviewView> reviews = reviewMapper.selectList(Wrappers.<ReportReview>lambdaQuery()
+        var resident = residentMapper.selectById(report.getResidentId());
+        return new ReportView(report.getId(), report.getResidentId(), resident == null ? null : resident.getName(),
+                report.getTitle(), report.getCurrentRevision(), report.getExecutionStatus(), report.getReviewStatus(),
+                report.getCurrentAttempt(), report.getCurrentResultVersion(), report.getSummary(),
+                report.getSubmittedAt() == null ? null : report.getSubmittedAt().format(TS),
+                report.getVersion(), inputView, reviewViews(reportId));
+    }
+
+    public List<ReviewView> reviews(CurrentUserView actor, Long reportId) {
+        requireAccessible(actor, reportId);
+        return reviewViews(reportId);
+    }
+
+    private List<ReviewView> reviewViews(Long reportId) {
+        return reviewMapper.selectList(Wrappers.<ReportReview>lambdaQuery()
                         .eq(ReportReview::getReportId, reportId).orderByDesc(ReportReview::getId))
                 .stream().map(r -> new ReviewView(r.getDecision(), r.getComment(),
                         identityApi.findUser(r.getReviewerId()).map(CurrentUserView::displayName).orElse("已删除账号"),
                         r.getCreatedAt() == null ? null : r.getCreatedAt().format(TS),
                         r.getInputRevision(), r.getAttempt(), r.getResultVersion()))
                 .toList();
-        var resident = residentMapper.selectById(report.getResidentId());
-        return new ReportView(report.getId(), report.getResidentId(), resident == null ? null : resident.getName(),
-                report.getTitle(), report.getCurrentRevision(), report.getExecutionStatus(), report.getReviewStatus(),
-                report.getCurrentAttempt(), report.getCurrentResultVersion(), report.getSummary(),
-                report.getSubmittedAt() == null ? null : report.getSubmittedAt().format(TS),
-                report.getVersion(), inputView, reviews);
     }
 
     public AiReport requireAccessible(CurrentUserView actor, Long reportId) {
@@ -366,10 +427,32 @@ public class ReportService {
         return input;
     }
 
-    List<Long> fileIdsOf(Long inputId) {
+    List<ReportInputFile> inputFilesOf(Long inputId) {
         return inputFileMapper.selectList(Wrappers.<ReportInputFile>lambdaQuery()
-                        .eq(ReportInputFile::getInputId, inputId).orderByAsc(ReportInputFile::getSortOrder))
-                .stream().map(ReportInputFile::getFileId).toList();
+                .eq(ReportInputFile::getInputId, inputId).orderByAsc(ReportInputFile::getSortOrder));
+    }
+
+    List<Long> fileIdsOf(Long inputId) {
+        return inputFilesOf(inputId).stream().map(ReportInputFile::getFileId).toList();
+    }
+
+    List<ReportSubmissionPort.FileDescriptor> fileDescriptorsOf(Long reportId, Long inputId) {
+        List<ReportSubmissionPort.FileDescriptor> descriptors = new ArrayList<>();
+        for (ReportInputFile link : inputFilesOf(inputId)) {
+            FileMeta meta = fileAccessApi.find(link.getFileId())
+                    .orElseThrow(() -> BusinessException.notFound("报告附件不存在"));
+            if (!fileAccessApi.isAttachedTo(link.getFileId(), BUSINESS_TYPE, reportId)) {
+                throw BusinessException.conflict("报告附件的业务绑定已失效");
+            }
+            if (link.getFileSha256() == null || meta.sha256() == null
+                    || !link.getFileSha256().equalsIgnoreCase(meta.sha256())) {
+                throw BusinessException.conflict("报告附件摘要与不可变输入版本不一致");
+            }
+            descriptors.add(new ReportSubmissionPort.FileDescriptor(
+                    meta.id(), meta.originalName(), meta.contentType(), meta.sizeBytes(),
+                    link.getFileSha256().toLowerCase(java.util.Locale.ROOT)));
+        }
+        return List.copyOf(descriptors);
     }
 
     private List<FileView> filesOf(Long inputId) {
@@ -391,5 +474,4 @@ public class ReportService {
             throw BusinessException.invalid("指标序列化失败");
         }
     }
-
 }

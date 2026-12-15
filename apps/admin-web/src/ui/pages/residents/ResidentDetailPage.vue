@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vSlidingSelection } from '@/ui/composables/interaction'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useResidentDetail } from '@/features/residents/composables/useResidentDetail'
@@ -62,7 +63,7 @@ function saved() {
     <div v-if="errorText" class="error-state" role="alert">
       {{ errorText }} <button class="btn small" @click="load">重试</button>
     </div>
-    <div v-if="loading" class="empty-state">正在加载档案…</div>
+    <div v-if="loading" class="empty-state" role="status" aria-busy="true">正在加载档案…</div>
     <template v-else-if="resident">
       <header class="profile-banner">
         <span class="profile-avatar">{{ resident.name.slice(-2) }}</span>
@@ -82,10 +83,12 @@ function saved() {
           </button>
         </div>
       </header>
-      <nav class="tabs profile-tabs" aria-label="档案信息">
-        <button :class="{ active: tab === 'profile' }" @click="tab = 'profile'">个人资料</button
-        ><button :class="{ active: tab === 'care' }" @click="tab = 'care'">照护与联系</button
-        ><button :class="{ active: tab === 'history' }" @click="tab = 'history'">
+      <nav v-sliding-selection class="tabs profile-tabs" aria-label="档案信息">
+        <button :aria-pressed="tab === 'profile'" :class="{ active: tab === 'profile' }" @click="tab = 'profile'">
+          个人资料</button
+        ><button :aria-pressed="tab === 'care'" :class="{ active: tab === 'care' }" @click="tab = 'care'">
+          照护与联系</button
+        ><button :aria-pressed="tab === 'history'" :class="{ active: tab === 'history' }" @click="tab = 'history'">
           入住记录 <span>{{ admissions.length }}</span>
         </button>
       </nav>
@@ -207,7 +210,7 @@ function saved() {
         <div v-if="admissionsError" class="error-state">
           {{ admissionsError }} <button class="btn small" @click="loadAdmissions()">重试</button>
         </div>
-        <div v-else-if="admissionsLoading" class="empty-state">正在加载入住记录…</div>
+        <div v-else-if="admissionsLoading" class="empty-state" role="status" aria-busy="true">正在加载入住记录…</div>
         <div v-else-if="!admissions.length" class="empty-state">暂无入住记录</div>
         <div v-else class="table-wrap">
           <table>

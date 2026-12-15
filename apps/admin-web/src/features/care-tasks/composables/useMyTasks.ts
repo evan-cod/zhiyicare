@@ -5,10 +5,9 @@ import { todayIso } from '@/shared/types'
 import { createCareTaskRequestGuard } from './requestGuards'
 
 /** 护理员本人任务：执行入口权限、当前加载统计、执行记录和请求竞态。 */
-export function useMyTasks() {
+export function useMyTasks(overdue = false) {
   const auth = useAuthStore()
-  const today = todayIso()
-  const query = reactive({ date: today, status: '', page: 1 })
+  const query = reactive({ overdue, date: todayIso(), status: '', page: 1 })
   const tasks = ref<TaskView[]>([])
   const listTotal = ref(0)
   const loading = ref(false)
@@ -50,8 +49,18 @@ export function useMyTasks() {
     loading.value = true
     errorText.value = ''
     try {
-      const result = await careTasksApi.list({ date: request.date, status: request.status, page: 1, size: 100 })
+      const result = await careTasksApi.list({
+        ...(request.overdue ? { overdue: true } : { date: request.date }),
+        status: request.status,
+        page: request.page,
+        size: 100
+      })
       if (!requestGuard.isCurrent(request, query)) return
+      if (!result.items.length && request.page > 1) {
+        query.page = Math.max(1, Math.ceil(result.total / 100))
+        void load()
+        return
+      }
       tasks.value = result.items
       listTotal.value = result.total
     } catch (error: any) {
@@ -62,7 +71,7 @@ export function useMyTasks() {
   }
 
   function canExecute(task: TaskView) {
-    return auth.can('care-task:execute') && task.assigneeId === auth.me?.id
+    return auth.isCaregiver && !auth.isSupervisor && auth.can('care-task:execute') && task.assigneeId === auth.me?.id
   }
 
   function openAction(task: TaskView) {
@@ -123,7 +132,6 @@ export function useMyTasks() {
   })
 
   return {
-    today,
     query,
     tasks,
     listTotal,

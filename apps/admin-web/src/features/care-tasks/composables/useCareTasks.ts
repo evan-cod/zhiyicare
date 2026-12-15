@@ -7,9 +7,9 @@ import { toast } from '@/ui/composables/toast'
 import { createCareTaskRequestGuard } from './requestGuards'
 
 /** 主管全机构任务：筛选、分页、当前列表统计及仅主管可用的管理操作。 */
-export function useCareTasks() {
+export function useCareTasks(overdue = false) {
   const auth = useAuthStore()
-  const query = reactive({ date: todayIso(), status: '', page: 1, size: 30 })
+  const query = reactive({ overdue, date: todayIso(), status: '', page: 1, size: 30 })
   const tasks = ref<TaskView[]>([])
   const total = ref(0)
   const loading = ref(false)
@@ -20,12 +20,11 @@ export function useCareTasks() {
 
   const canManage = computed(() => auth.can('care-task:manage'))
   const dayStats = computed(() => {
-    const stats = { total: tasks.value.length, completed: 0, pending: 0, inProgress: 0, cancelled: 0 }
+    const stats = { total: tasks.value.length, completed: 0, pending: 0, inProgress: 0 }
     for (const task of tasks.value) {
       if (task.status === 'COMPLETED') stats.completed += 1
       else if (task.status === 'PENDING') stats.pending += 1
       else if (task.status === 'IN_PROGRESS') stats.inProgress += 1
-      else if (task.status === 'CANCELLED') stats.cancelled += 1
     }
     return stats
   })
@@ -33,7 +32,6 @@ export function useCareTasks() {
     dayStats.value.total ? Math.round((dayStats.value.completed / dayStats.value.total) * 100) : 0
   )
   const pageCount = computed(() => Math.max(1, Math.ceil(total.value / query.size)))
-  const hasMoreTasks = computed(() => total.value > tasks.value.length)
 
   async function load() {
     const request = requestGuard.capture(query)
@@ -41,7 +39,7 @@ export function useCareTasks() {
     errorText.value = ''
     try {
       const result = await careTasksApi.list({
-        date: request.date,
+        ...(request.overdue ? { overdue: true } : { date: request.date }),
         status: request.status,
         page: request.page,
         size: query.size
@@ -120,7 +118,6 @@ export function useCareTasks() {
     dayStats,
     completionPct,
     pageCount,
-    hasMoreTasks,
     load,
     resetAndLoad,
     setPage,

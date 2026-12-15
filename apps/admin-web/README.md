@@ -6,17 +6,18 @@ Vue 3 + TypeScript + Vite + Pinia + Vue Router，依赖版本以 `package-lock.j
 
 2026-12-04 按用户提供的五张参考图与颜色要求，从空目录重新编写全站展示层。业务 API、类型、权限与组合函数保留，当前页面、布局和共享组件统一位于 `src/ui/**`。
 
-- 主界面使用雾蓝 `#BFDDF0`、奶白 `#FBFAF4`、玻璃蓝 `#88A8D9` 与墨黑文字；主按钮/链接使用深蓝 `#2168B0`，钴蓝 `#3080D8` 保留为装饰色，辅助文字使用 `#4F606F`。业务页使用紧凑卡片与表格，优先呈现标题、数据和操作。
+- 主界面使用雾蓝 `#BFDDF0`、奶白 `#FBFAF4`、玻璃蓝 `#88A8D9` 与墨黑文字；主按钮/链接使用深蓝 `#2168B0`，钴蓝 `#3080D8` 保留为装饰色，正文与辅助文字沿用 `#000000`。业务页使用紧凑卡片与表格，优先呈现标题、数据和操作。
 - 护理助手独立采用淡蓝、乳白、淡紫渐变，居中问候、磨砂输入框和黑色发送按钮；会话历史按需打开为抽屉，共用主导航。
 - 本地 Figtree Variable 与中文系统字体回退；设计变量使用 `--ui-*`。
-- `src/ui/styles/foundation.css`：基础样式、设计变量与共享控件类。
+- `src/ui/styles/foundation.css` 定义基础样式、设计变量与共享控件。`src/ui/styles/interactions.css` 负责滑动选中背景、交互反馈、滚动提示和加载样式。
+- `src/ui/composables/interaction.ts` 和 `useWorkspaceScroll.ts` 负责选中位置、按键反馈、翻页定位与滚动进度。`src/ui/pages/dashboard/TaskTrend.vue` 和 `OverviewDistribution.vue` 分别展示任务趋势、床位或个人任务分布。
 - `src/ui/layouts/MainLayout.vue`：权限导航、页面容器、功能搜索、当前账号和退出。
 - `src/ui/components/`：内联 SVG 图标、弹窗、抽屉、状态标签和通知。
-- `src/ui/pages/`：登录、看板、档案、床位、护理计划与任务、报告、助手、知识库和系统页面。
-- 看板图表使用 HTML/CSS/SVG 绘制，绑定业务接口数据，提供任务趋势与床位使用情况；不以示例数字补造统计。
+- `src/ui/pages/`：登录、看板、档案、床位、护理计划与任务、报告、助手、知识库、系统概览和审计查询。
+- 看板图表使用 HTML/CSS/SVG 绘制并绑定业务接口数据；主管查看床位与审核任务，护理员查看本人任务，管理员只读系统资源汇总。审计页使用现有面板/筛选/抽屉控件；报告详情显示带版本核对的来源与告警。
 - 页面包含窄屏导航与自适应排版；实际浏览器检查范围以验收记录为准。
 
-全站重建见 [雾蓝前端重建验收记录](../../docs/quality/14-frontend-mist-blue-rebuild.md)，后续文字对比度、信息密度与图表调整见 [可读性验收记录](../../docs/quality/15-frontend-readability-density.md)。
+交互与图表检查见 [2026-12-15 前端交互验收](../../docs/quality/25-interactions.md)。当前角色范围与验收见 [2026-12-15 工作台记录](../../docs/quality/24-workbench.md)。全站重建见 [雾蓝前端重建验收记录](../../docs/quality/14-frontend-mist-blue-rebuild.md)，后续文字对比度、信息密度与图表调整见 [可读性验收记录](../../docs/quality/15-frontend-readability-density.md)。
 
 ## 业务分层
 

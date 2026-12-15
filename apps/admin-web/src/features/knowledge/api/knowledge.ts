@@ -1,6 +1,6 @@
 import { http } from '@/shared/api/http'
 
-export interface KnowledgeVersion {
+interface KnowledgeVersion {
   id: number
   versionNo: number
   ingestStatus: 'PENDING' | 'RUNNING' | 'READY' | 'FAILED'

@@ -1,9 +1,3 @@
 # 操作审计：持久化
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
-|---|---|
-| `AuditEventEntity.java` | 数据库行结构，字段与迁移保持一致 |
-| `AuditMapper.java` | MyBatis-Plus 映射及必要查询 |
-| `AuditRepositoryImpl.java` | 实现领域 Repository，封装行与领域转换 |
+`AuditEventMapper.java` 是 `audit_event` 的 MyBatis-Plus Mapper，负责追加和按服务端范围条件分页查询。字段与 V10 迁移保持一致；跨模块写入只能经 `AuditApi`，其他模块不得直接访问此 Mapper。

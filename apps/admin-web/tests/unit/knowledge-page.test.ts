@@ -472,3 +472,57 @@ describe('安全正文', () => {
     expect(safeLink.getAttribute('target')).toBe('_blank')
   })
 })
+
+it('PDF 和 DOCX 走原件上传，拒绝空文件、非白名单与过大文件，保留逐份结果', async () => {
+  const root = await mountPage()
+  button(root, '上传文档').click()
+  await flush()
+  const input = root.querySelector<HTMLInputElement>('input[type="file"]')!
+  expect(input.accept).toBe('.pdf,.docx,.md,.txt')
+  const large = new File(['data'], '大文件.pdf')
+  Object.defineProperty(large, 'size', { value: 21 * 1024 * 1024 })
+  Object.defineProperty(input, 'files', {
+    value: [
+      new File(['data'], '文档.PDF'),
+      new File(['data'], '资料.docx'),
+      new File([], '空.txt'),
+      new File(['bad'], '旧版.doc'),
+      large
+    ]
+  })
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  await flush()
+  button(root, '上传并建立索引').click()
+  await flush()
+  expect(vi.mocked(knowledgeApi.upload).mock.calls.map(([file]) => file.name)).toEqual(['文档.PDF', '资料.docx'])
+  expect(root.textContent).toContain('文件内容为空')
+  expect(root.textContent).toContain('超过 20 MiB')
+  expect(root.textContent).toContain('请选择 PDF')
+})
+
+it('拖入知识文档只更新待选列表，允许逐个移除，必须确认才能上传', async () => {
+  const root = await mountPage()
+  button(root, '上传文档').click()
+  await flush()
+  const zone = root.querySelector<HTMLElement>('.upload-zone')!
+  const dataTransfer = { types: ['Files'], files: [new File(['a'], '甲.md'), new File(['b'], '乙.txt')] }
+  function drag(type: string) {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+    zone.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+  }
+  drag('dragover')
+  await nextTick()
+  expect(zone.classList.contains('is-dragging')).toBe(true)
+  drag('drop')
+  await nextTick()
+  expect(zone.classList.contains('is-dragging')).toBe(false)
+  expect(root.querySelectorAll('.upload-file')).toHaveLength(2)
+  root.querySelector<HTMLElement>('[aria-label="移除 甲.md"]')!.click()
+  await nextTick()
+  expect(knowledgeApi.upload).not.toHaveBeenCalled()
+  button(root, '上传并建立索引').click()
+  await flush()
+  expect(vi.mocked(knowledgeApi.upload).mock.calls.map(([file]) => file.name)).toEqual(['乙.txt'])
+})

@@ -11,7 +11,11 @@ public final class DashboardDtos {
                            long totalResidents, long activeResidents, long totalBeds, long occupiedBeds,
                            long freeBeds, long todayTotalTasks, long todayPendingTasks,
                            long todayInProgressTasks, long todayCompletedTasks, long todayCancelledTasks,
-                           long caregiversCount) {
+                           long caregiversCount, long overdueTasks, Long pendingReviews) {
+    }
+
+    public record SystemOverview(long activeUsers, long enabledBeds, long buildings,
+                                 long publishedDocuments, String dataAsOf) {
     }
 
     public record TrendPoint(String date, long total, long completed) {

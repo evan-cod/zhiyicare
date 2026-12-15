@@ -402,6 +402,24 @@ defineExpose({ scrollToBottom })
   background: #ffffff5c;
   padding: 9px 13px;
 }
+.citations details:is(:hover, :focus-within, [open]) {
+  background: #ffffffa8;
+  border-color: var(--ui-glass);
+}
+.citations summary::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  margin: 0 4px 2px 11px;
+  transform: rotate(45deg);
+  transition: transform var(--ui-motion-base) var(--ui-ease-out);
+}
+.citations details[open] summary::after {
+  transform: rotate(225deg);
+}
 .citations summary {
   font-size: 12px;
   cursor: pointer;

@@ -13,7 +13,7 @@ import {
 
 export type BedTone = 'free' | 'occupied' | 'opaque' | 'disabled'
 export type StructureKind = 'building' | 'floor' | 'room' | 'bed'
-export type BedNoticeTone = 'success' | 'info' | 'warning'
+type BedNoticeTone = 'success' | 'info' | 'warning'
 
 export interface OccupancySummary {
   total: number

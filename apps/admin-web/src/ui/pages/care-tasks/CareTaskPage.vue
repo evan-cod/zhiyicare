@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { revealListStart } from '@/ui/composables/interaction'
+const props = defineProps<{ overdue?: boolean }>()
+
 import { computed, onScopeDispose, ref } from 'vue'
 import { useCareTasks } from '@/features/care-tasks/composables/useCareTasks'
 import { taskTarget } from '@/features/care-tasks/composables/careTaskText'
@@ -28,7 +31,7 @@ const {
   cancelTask,
   reopenTask,
   reassignTask
-} = useCareTasks()
+} = useCareTasks(props.overdue)
 const search = ref('')
 const visibleTasks = computed(() =>
   tasks.value.filter((t) => `${t.residentName} ${t.careItemName} ${t.assigneeName}`.includes(search.value.trim()))
@@ -50,7 +53,7 @@ function openAction(task: TaskView, action: 'cancel' | 'reassign' | 'correct') {
   selected.value = task
   modal.value = action
   reason.value = ''
-  assignee.value = task.assigneeId
+  assignee.value = undefined
   result.value = 'NORMAL'
   localError.value = ''
 }
@@ -112,6 +115,9 @@ onScopeDispose(() => {
         <p>{{ canManage ? '查看护理进度，调整任务分配与执行记录。' : '查看本人当日任务与执行状态' }}</p>
       </div>
       <div class="toolbar">
+        <RouterLink class="btn" :to="query.overdue ? '/care-tasks' : '/care-tasks?overdue=true'"
+          ><UiIcon name="clock" :size="17" />{{ query.overdue ? '返回按日查看' : '跨日逾期' }}</RouterLink
+        >
         <button class="btn" :disabled="loading" @click="load"><UiIcon name="refresh" />刷新</button
         ><RouterLink v-if="canManage" class="btn primary" to="/care-plans"
           >从计划生成任务<UiIcon name="arrow-up-right"
@@ -133,14 +139,23 @@ onScopeDispose(() => {
       </article>
       <article class="task-metric completion">
         <span>当前列表完成率</span><strong>{{ completionPct }}<small>%</small></strong>
-        <div class="mini-progress"><span :style="{ width: completionPct + '%' }"></span></div>
+        <div
+          class="mini-progress"
+          role="progressbar"
+          aria-label="当前列表完成率"
+          :aria-valuenow="completionPct"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <span :style="{ width: completionPct + '%' }"></span>
+        </div>
       </article>
     </div>
     <section class="panel task-register">
       <div class="panel-head">
         <div>
-          <h2>护理安排</h2>
-          <p class="muted">接口共 {{ total }} 项 · 当前加载 {{ tasks.length }} 项</p>
+          <h2>{{ query.overdue ? '逾期未完成' : '护理安排' }}</h2>
+          <p class="muted">共 {{ total }} 项 · 本页 {{ tasks.length }} 项</p>
         </div>
         <div class="toolbar">
           <label class="search-field"
@@ -148,26 +163,38 @@ onScopeDispose(() => {
               v-model="search"
               aria-label="搜索当前页任务"
               placeholder="搜索当前页" /></label
-          ><input v-model="query.date" type="date" aria-label="任务日期" @change="resetAndLoad" /><select
-            v-model="query.status"
-            aria-label="任务状态"
+          ><input
+            v-if="!query.overdue"
+            v-model="query.date"
+            type="date"
+            aria-label="任务日期"
             @change="resetAndLoad"
-          >
+          /><select v-model="query.status" aria-label="任务状态" @change="resetAndLoad">
             <option value="">全部状态</option>
-            <option v-for="(item, key) in taskStatus" :key="key" :value="key">{{ item.label }}</option>
+            <option
+              v-for="(item, key) in query.overdue
+                ? { PENDING: taskStatus.PENDING, IN_PROGRESS: taskStatus.IN_PROGRESS }
+                : taskStatus"
+              :key="key"
+              :value="key"
+            >
+              {{ item.label }}
+            </option>
           </select>
         </div>
       </div>
       <div v-if="errorText" class="error-state" role="alert">
         {{ errorText }}<button class="btn small" @click="load">重新加载</button>
       </div>
-      <div v-else-if="loading && !tasks.length" class="empty-state">正在加载护理安排…</div>
+      <div v-else-if="loading && !tasks.length" class="empty-state" role="status" aria-busy="true">
+        正在加载护理安排…
+      </div>
       <div v-else-if="!visibleTasks.length" class="empty-state">
         <UiIcon name="clipboard" :size="38" />
         <h3>没有符合条件的任务</h3>
         <p>调整日期、状态或搜索内容后重试。</p>
       </div>
-      <div v-else class="table-wrap">
+      <div v-else class="table-wrap" :aria-busy="loading" :inert="loading">
         <table>
           <thead>
             <tr>
@@ -190,7 +217,10 @@ onScopeDispose(() => {
                   </div>
                 </div>
               </td>
-              <td>{{ formatTime(task.windowStart) }} — {{ formatTime(task.windowEnd) }}</td>
+              <td>
+                <div v-if="query.overdue" class="muted">{{ task.windowStart.slice(0, 10) }}</div>
+                {{ formatTime(task.windowStart) }} — {{ formatTime(task.windowEnd) }}
+              </td>
               <td>{{ task.assigneeName || '未分配' }}</td>
               <td><UiStatus :value="task.status" :map="taskStatus" /></td>
               <td>
@@ -236,7 +266,7 @@ onScopeDispose(() => {
           </tbody>
         </table>
       </div>
-      <footer class="pagination">
+      <footer class="pagination" @click="revealListStart">
         <span class="muted">第 {{ query.page }} / {{ pageCount }} 页</span
         ><button class="btn small" :disabled="query.page <= 1 || loading" @click="setPage(query.page - 1)">
           上一页</button
@@ -255,8 +285,14 @@ onScopeDispose(() => {
         <label v-if="modal === 'reassign'" class="field"
           >负责护理员<select v-model="assignee" aria-label="改派护理员">
             <option :value="undefined">请选择护理员</option>
-            <option v-for="person in caregivers" :key="person.id" :value="person.id">{{ person.displayName }}</option>
-          </select></label
+            <option
+              v-for="person in caregivers.filter((c) => c.id !== selected?.assigneeId)"
+              :key="person.id"
+              :value="person.id"
+            >
+              {{ person.displayName }}
+            </option></select
+          ><small class="muted">请选择已分配给该老人的护理员。</small></label
         ><template v-else
           ><label v-if="modal === 'correct'" class="field"
             >更正后的执行结果<select v-model="result">
@@ -303,7 +339,7 @@ onScopeDispose(() => {
   gap: 16px;
 }
 .task-metric {
-  border-radius: 22px;
+  border-radius: var(--ui-radius);
   background: var(--ui-surface);
   padding: 16px 18px;
   position: relative;
@@ -446,7 +482,9 @@ onScopeDispose(() => {
     font-size: 28px;
   }
   .mini-progress {
-    display: none;
+    position: static;
+    width: 100%;
+    height: 5px;
   }
 }
 </style>

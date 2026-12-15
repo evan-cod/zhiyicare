@@ -8,9 +8,12 @@ import java.util.List;
  */
 public interface ReportSubmissionPort {
 
+    record FileDescriptor(Long fileId, String originalName, String contentType,
+                          long sizeBytes, String sha256) {
+    }
+
     record SubmissionPayload(Long reportId, int revision, int attempt, String idempotencyKey,
-                             String residentName, String residentNo, String manualText,
-                             List<Long> fileIds, String metricsJson) {
+                             String manualText, List<FileDescriptor> files, String metricsJson) {
     }
 
     /** 返回 AI 服务受理的 jobId；失败抛出异常，由调用方记录重试。 */

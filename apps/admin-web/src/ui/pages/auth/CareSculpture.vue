@@ -5,6 +5,7 @@ import type { CareSculpture } from './scene/careSculpture'
 const host = ref<HTMLDivElement>()
 const canvas = ref<InstanceType<typeof window.HTMLCanvasElement>>()
 const ready = ref(false)
+const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
 const id = `sculpture-${useId()}`
 let sculpture: CareSculpture | undefined
 let resizeObserver: ResizeObserver | undefined
@@ -17,10 +18,11 @@ let restoreFrame = 0
 let generation = 0
 
 function syncMotion() {
-  sculpture?.setMotion(ready.value && !contextUnavailable && !document.hidden && inView)
+  sculpture?.setMotion(ready.value && !contextUnavailable && !document.hidden && inView && !reduceMotion?.matches)
 }
 function pointerMove(event: InstanceType<typeof window.PointerEvent>) {
-  if (!ready.value || contextUnavailable || event.pointerType === 'touch' || !host.value) return
+  if (reduceMotion?.matches || !ready.value || contextUnavailable || event.pointerType === 'touch' || !host.value)
+    return
   const bounds = host.value.getBoundingClientRect()
   if (!bounds.width || !bounds.height) return
   sculpture?.setPointer(
@@ -101,6 +103,7 @@ async function initializeScene(request: number) {
 
 onMounted(() => {
   if (!window.WebGL2RenderingContext || !canvas.value || !host.value) return
+  reduceMotion?.addEventListener('change', syncMotion)
   document.addEventListener('visibilitychange', syncMotion)
   window.addEventListener('resize', resize)
   if (typeof ResizeObserver !== 'undefined') {
@@ -124,6 +127,7 @@ onBeforeUnmount(() => {
   if (restoreFrame) cancelAnimationFrame(restoreFrame)
   resizeObserver?.disconnect()
   intersectionObserver?.disconnect()
+  reduceMotion?.removeEventListener('change', syncMotion)
   document.removeEventListener('visibilitychange', syncMotion)
   window.removeEventListener('resize', resize)
   sculpture?.dispose()

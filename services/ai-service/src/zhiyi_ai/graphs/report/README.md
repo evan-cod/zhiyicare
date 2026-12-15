@@ -1,10 +1,3 @@
-# AI 服务：graphs/report
+# 报告分析
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
-|---|---|
-| `graph.py` | 提取到分析的状态图 |
-| `state.py` | 不可变输入与结果状态 |
-| `nodes.py` | 解析、归一化、质量门、分析、保存 |
-| `policies.py` | 失败、人工补充和取消规则 |
+`analyze.py` 的 `analyze_context` 接收已通过来源检查的完整上下文，调用模型后校验结束原因、JSON 结构和指标原文。作业执行、重试和投递由 `application/report_jobs.py` 与 `callbacks/java_callbacks.py` 负责。

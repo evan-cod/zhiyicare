@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vSlidingSelection } from '@/ui/composables/interaction'
 import { computed, reactive, ref } from 'vue'
 import { useCarePlans, createBlankPlanItem } from '@/features/care-plans/composables/useCarePlans'
 import { planStatus, careLevel } from '@/shared/constants/status'
@@ -95,7 +96,7 @@ async function create() {
     </div>
     <section class="plans-main" aria-label="护理计划列表" :aria-busy="c.loading || c.residentsLoading">
       <div class="plan-toolbar">
-        <nav class="plan-tabs" aria-label="计划状态">
+        <nav v-sliding-selection class="plan-tabs" aria-label="计划状态">
           <button
             v-for="filter in filters"
             :key="filter.value"
@@ -118,7 +119,9 @@ async function create() {
       <div v-if="c.planError || c.publishError" class="error-state" role="alert">
         {{ c.planError || c.publishError }}<button class="btn small" @click="c.loadPlans">重试</button>
       </div>
-      <div v-if="c.loading || c.residentsLoading" class="panel empty-state" role="status">正在加载照护计划…</div>
+      <div v-if="c.loading || c.residentsLoading" class="panel empty-state" role="status" aria-busy="true">
+        正在加载照护计划…
+      </div>
       <div v-else-if="!c.planError && !c.residentsError && !visiblePlans.length" class="panel empty-state plan-empty">
         <span class="empty-symbol"><UiIcon name="clipboard" :size="30" /></span>
         <h3>{{ !c.selectedResident ? '选择一位老人开始' : statusFilter ? '暂无该状态的计划' : '还没有护理计划' }}</h3>

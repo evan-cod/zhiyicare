@@ -1,13 +1,15 @@
 # 报告业务流程与审核：应用用例
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
+| 文件 | 职责 |
 |---|---|
-| `AiReportApplicationService.java` | 用例编排、权限和事务边界；过大时按用例拆分 |
-| `AiReportQueryService.java` | 读取和数据范围过滤 |
-| `AiReportAssembler.java` | 领域/查询视图与 DTO 转换 |
+| `ReportService.java` | 报告、不可变输入、修订、提交/重试/取消、版本化审核、数据范围与附件摘要快照 |
+| `ReportSubmissionPort.java` | AI 提交端口；只含作业坐标、手工输入、指标和完整附件描述符 |
+| `AiServiceReportSubmission.java` | 把端口载荷映射到 Python 内部契约，不内联附件或老人身份字段 |
+| `SubmissionDispatcher.java` | 事务外投递 outbox；丢弃旧修订/取消任务，不长时间持有数据库事务 |
+| `SubmissionStateService.java` | outbox 条件领取、持久租约、owner + version fencing、退避和终态推进 |
+| `ReportFileAccessService.java` | 按报告当前修订、attempt、幂等键、附件绑定和 SHA-256 签发/校验短期授权并流式读取 |
+| `ReportFileAccessHandler.java` | 浏览器私有附件下载的报告权限与老人数据范围检查 |
+| `ReportCallbackService.java` | 回调去重、旧坐标拦截、结果版本隔离、附件来源质量门和审核状态投影 |
+| `ReportReconciliationService.java` | 当前作业主动对账、终态结果导入、进度坐标复核和远端取消 |
 
-报告归属、输入版本、审核及执行状态投影；通过 IntegrationApi 登记提交，通过 FileAccessApi 校验文件。
-
-已确认审核流程：主管确认、驳回或要求补充资料；任何审核动作均不自动修改护理计划。计划细分文件 `ReviewReportUseCase.java`（角色/版本/状态校验、审核与审计同事务）、`CreateReportRevisionUseCase.java`（补充输入新版本与历史关联）。重复分析回调不能将已经审核的版本退回 PENDING。
+报告结果坐标为 `reportId + inputRevision + attempt + resultVersion`。审核结论不自动修改护理计划；重复或迟到回调不能把已审核版本退回 PENDING。

@@ -1,9 +1,12 @@
 package com.hexiao.zhiyiyunhu.modules.aireport.application;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hexiao.zhiyiyunhu.modules.aireport.domain.AiReport;
 import com.hexiao.zhiyiyunhu.modules.aireport.domain.IntegrationCallback;
+import com.hexiao.zhiyiyunhu.modules.aireport.domain.ReportInput;
+import com.hexiao.zhiyiyunhu.modules.aireport.domain.ReportInputFile;
 import com.hexiao.zhiyiyunhu.modules.aireport.domain.ReportResult;
 import com.hexiao.zhiyiyunhu.modules.aireport.domain.ReportStatus;
 import com.hexiao.zhiyiyunhu.modules.aireport.dto.ReportCallbackDtos.AnalysisCallback;
@@ -12,9 +15,15 @@ import com.hexiao.zhiyiyunhu.modules.aireport.infrastructure.AiReportMapper;
 import com.hexiao.zhiyiyunhu.modules.aireport.infrastructure.IntegrationCallbackMapper;
 import com.hexiao.zhiyiyunhu.modules.aireport.infrastructure.ReportResultMapper;
 import com.hexiao.zhiyiyunhu.shared.BusinessException;
+import com.hexiao.zhiyiyunhu.shared.ErrorCode;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -39,20 +48,29 @@ public class ReportCallbackService {
     private final AiReportMapper reportMapper;
     private final ReportResultMapper resultMapper;
     private final IntegrationCallbackMapper callbackMapper;
+    private final ReportService reportService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
     public ReportCallbackService(AiReportMapper reportMapper, ReportResultMapper resultMapper,
-                                 IntegrationCallbackMapper callbackMapper, ObjectMapper objectMapper, Clock clock) {
+                                 IntegrationCallbackMapper callbackMapper, ReportService reportService,
+                                 ObjectMapper objectMapper, Clock clock) {
         this.reportMapper = reportMapper;
         this.resultMapper = resultMapper;
         this.callbackMapper = callbackMapper;
+        this.reportService = reportService;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
 
     @Transactional
     public CallbackAck handle(AnalysisCallback cb) {
+        if (cb.resultVersion() == null || cb.resultVersion() <= 0
+                || !java.util.Set.of(ReportStatus.Execution.QUEUED, ReportStatus.Execution.RUNNING,
+                        ReportStatus.Execution.SUCCEEDED, ReportStatus.Execution.FAILED,
+                        ReportStatus.Execution.NEEDS_INPUT, ReportStatus.Execution.CANCELLED).contains(cb.status())) {
+            throw BusinessException.invalid("回调状态或结果版本不合法");
+        }
         String digest = digestOf(cb);
 
         // 事件去重放在最前面：唯一索引是最终防线
@@ -80,6 +98,9 @@ public class ReportCallbackService {
             });
         }
 
+        if (ReportStatus.Execution.SUCCEEDED.equals(cb.status())) {
+            requireCompleteSources(report, cb);
+        }
         applyResult(report, cb);
         record(cb, digest, "APPLIED");
         return new CallbackAck("APPLIED", "已写入结果");
@@ -93,14 +114,19 @@ public class ReportCallbackService {
         if (!Objects.equals(cb.attempt(), report.getCurrentAttempt())) {
             return "IGNORED_STALE";
         }
-        // 已确认 / 已驳回的结果不允许被同版本回调改写
+        if (cb.jobId() != null && report.getCurrentJobId() != null
+                && !Objects.equals(cb.jobId(), report.getCurrentJobId())) {
+            return "IGNORED_STALE";
+        }
+        // 显式取消后，本轮迟到结果不能复活报告；retry 会创建新的 attempt。
+        if (ReportStatus.Execution.CANCELLED.equals(report.getExecutionStatus())) {
+            return "IGNORED_STALE";
+        }
+        // 审核已经结束后，任何新分析都必须显式创建 revision；同 attempt 的迟到事件不能重置审核。
         if (ReportStatus.Review.CONFIRMED.equals(report.getReviewStatus())
-                || ReportStatus.Review.REJECTED.equals(report.getReviewStatus())) {
-            if (cb.resultVersion() <= report.getCurrentResultVersion()) {
-                return "IGNORED_STALE";
-            }
-            // 已审核后才来的更高版本结果：说明 AI 侧产生了新结果，需要主管重新审核
-            return "APPLIED";
+                || ReportStatus.Review.REJECTED.equals(report.getReviewStatus())
+                || ReportStatus.Review.NEEDS_MORE_INPUT.equals(report.getReviewStatus())) {
+            return "IGNORED_STALE";
         }
         if (cb.resultVersion() < report.getCurrentResultVersion()) {
             return "IGNORED_STALE";
@@ -114,23 +140,72 @@ public class ReportCallbackService {
         return "APPLIED";
     }
 
+    private void requireCompleteSources(AiReport report, AnalysisCallback cb) {
+        List<JsonNode> warnings = cb.warnings() == null ? List.of() : cb.warnings();
+        if (warnings.stream().anyMatch(warning -> "BLOCKING".equals(warning.path("severity").asText()))) {
+            throw BusinessException.invalid("成功结果仍包含阻断告警，不能进入待审核");
+        }
+        ReportInput input = reportService.currentInput(report);
+        List<ReportInputFile> links = reportService.inputFilesOf(input.getId());
+        List<JsonNode> references = cb.sourceReferences() == null ? List.of() : cb.sourceReferences();
+        Map<String, JsonNode> byFile = new HashMap<>();
+        for (JsonNode reference : references) {
+            String fileId = reference.path("fileId").asText("");
+            if (fileId.isBlank() || byFile.put(fileId, reference) != null) {
+                throw BusinessException.invalid("成功结果的附件来源引用不完整");
+            }
+        }
+        Set<String> required = new HashSet<>();
+        for (ReportInputFile link : links) {
+            String fileId = String.valueOf(link.getFileId());
+            required.add(fileId);
+            JsonNode reference = byFile.get(fileId);
+            if (reference == null || !"COMPLETE".equals(reference.path("status").asText())
+                    || link.getFileSha256() == null
+                    || !link.getFileSha256().equalsIgnoreCase(reference.path("sha256").asText())) {
+                throw BusinessException.invalid("成功结果缺少当前附件的完整来源或摘要");
+            }
+        }
+        if (!required.equals(byFile.keySet())) {
+            throw BusinessException.invalid("成功结果包含不属于当前输入版本的来源引用");
+        }
+    }
+
     private void applyResult(AiReport report, AnalysisCallback cb) {
-        // 结果表按 (reportId, attempt, resultVersion) 唯一写入
+        // 结果表按 reportId + inputRevision + attempt + resultVersion 唯一定位。
         ReportResult existing = resultMapper.selectOne(Wrappers.<ReportResult>lambdaQuery()
                 .eq(ReportResult::getReportId, report.getId())
+                .eq(ReportResult::getInputRevision, cb.inputRevision())
                 .eq(ReportResult::getAttempt, cb.attempt())
                 .eq(ReportResult::getResultVersion, cb.resultVersion())
                 .last("LIMIT 1"));
         if (existing == null) {
             ReportResult result = new ReportResult();
             result.setReportId(report.getId());
+            result.setInputRevision(cb.inputRevision());
             result.setAttempt(cb.attempt());
             result.setResultVersion(cb.resultVersion());
             result.setSummary(cb.summary());
             result.setAbnormalItems(writeJson(cb.abnormalItems()));
             result.setNeedsInput(writeJson(cb.needsInput()));
+            result.setWarnings(writeJson(cb.warnings()));
+            result.setSourceReferences(writeJson(cb.sourceReferences()));
+            result.setModelMetadata(writeJson(cb.modelMetadata()));
             result.setResultDigest(cb.resultDigest() == null ? "unknown" : cb.resultDigest());
             resultMapper.insert(result);
+        } else {
+            // RUNNING 可能先建立同版本占位行；首个终态必须补全它。重复终态已在 decide 去重。
+            existing.setSummary(cb.summary());
+            existing.setAbnormalItems(writeJson(cb.abnormalItems()));
+            existing.setNeedsInput(writeJson(cb.needsInput()));
+            existing.setWarnings(writeJson(cb.warnings()));
+            existing.setSourceReferences(writeJson(cb.sourceReferences()));
+            existing.setModelMetadata(writeJson(cb.modelMetadata()));
+            existing.setInputRevision(cb.inputRevision());
+            existing.setResultDigest(cb.resultDigest() == null ? "unknown" : cb.resultDigest());
+            if (resultMapper.updateById(existing) != 1) {
+                throw new BusinessException(ErrorCode.VERSION_CONFLICT, "结果行已被其他操作更新，请重新对账");
+            }
         }
 
         report.setExecutionStatus(cb.status());
@@ -143,17 +218,20 @@ public class ReportCallbackService {
             report.setSummary(cb.summary());
         }
 
-        // 审核状态只在成功产出结果时前进到 PENDING；
-        // 已确认/已驳回的结果被新版本覆盖时才回到 NOT_READY 等待重新审核。
+        // 审核状态只在成功产出结果时前进到 PENDING；已有审核结论的版本已在 decide 拒绝迟到回调。
         if (ReportStatus.Execution.SUCCEEDED.equals(cb.status())) {
             report.setReviewStatus(ReportStatus.Review.PENDING);
         } else if (ReportStatus.Execution.NEEDS_INPUT.equals(cb.status())) {
             // AI 读不出内容：这是执行侧的缺口，不是审核结论
             report.setReviewStatus(ReportStatus.Review.NOT_READY);
-        } else if (ReportStatus.Execution.FAILED.equals(cb.status())) {
+        } else if (ReportStatus.Execution.FAILED.equals(cb.status())
+                || ReportStatus.Execution.CANCELLED.equals(cb.status())) {
             report.setReviewStatus(ReportStatus.Review.NOT_READY);
         }
-        reportMapper.updateById(report);
+        if (reportMapper.updateById(report) != 1) {
+            // 结果行、回调收件箱和报告投影处于同一事务，版本冲突必须整体回滚。
+            throw new BusinessException(ErrorCode.VERSION_CONFLICT, "报告已被其他操作更新，回调将在对账时重新处理");
+        }
     }
 
     private void record(AnalysisCallback cb, String digest, String outcome) {
@@ -180,7 +258,7 @@ public class ReportCallbackService {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (Exception e) {
-            return null;
+            throw new IllegalStateException("报告结果扩展字段无法序列化", e);
         }
     }
 

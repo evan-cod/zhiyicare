@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const props = defineProps<{ overdue?: boolean }>()
+
 import { useMyTasks } from '@/features/care-tasks/composables/useMyTasks'
 import { taskTarget } from '@/features/care-tasks/composables/careTaskText'
 import { formatTime } from '@/shared/types'
@@ -33,7 +35,11 @@ const {
   openDetail,
   retryDetail,
   closeDetail
-} = useMyTasks()
+} = useMyTasks(props.overdue)
+function loadPage(page: number) {
+  query.page = page
+  void load()
+}
 </script>
 <template>
   <div class="page-stack">
@@ -42,12 +48,16 @@ const {
         <h1>我的护理任务</h1>
         <p>按时段查看、执行并记录本人护理任务。</p>
       </div>
-      <button class="btn" :disabled="loading" @click="load"><UiIcon name="refresh" />刷新</button>
+      <div class="toolbar">
+        <RouterLink class="btn" :to="query.overdue ? '/my-tasks' : '/my-tasks?overdue=true'"
+          ><UiIcon name="clock" :size="17" />{{ query.overdue ? '返回按日查看' : '跨日逾期' }}</RouterLink
+        ><button class="btn" :disabled="loading" @click="load"><UiIcon name="refresh" />刷新</button>
+      </div>
     </header>
     <section class="task-day-panel panel">
       <div>
-        <h2>{{ query.date }} 任务概况</h2>
-        <p class="muted">{{ statsScope }}接口共 {{ listTotal }} 项 · 当前加载 {{ tasks.length }} 项</p>
+        <h2>{{ query.overdue ? '逾期' : query.date }} 任务概况</h2>
+        <p class="muted">共 {{ listTotal }} 项 · 本页 {{ tasks.length }} 项</p>
       </div>
       <div class="task-counts">
         <div>
@@ -75,29 +85,53 @@ const {
       </div>
     </section>
     <div class="toolbar">
-      <label class="field"><span>任务日期</span><input v-model="query.date" type="date" @change="load" /></label
+      <label v-if="!query.overdue" class="field"
+        ><span>任务日期</span><input v-model="query.date" type="date" @change="loadPage(1)" /></label
       ><label class="field"
         ><span>任务状态</span
-        ><select v-model="query.status" aria-label="我的任务状态" @change="load">
+        ><select v-model="query.status" aria-label="我的任务状态" @change="loadPage(1)">
           <option value="">全部任务</option>
-          <option v-for="(value, key) in taskStatus" :key="key" :value="key">{{ value.label }}</option>
+          <option
+            v-for="(value, key) in query.overdue
+              ? { PENDING: taskStatus.PENDING, IN_PROGRESS: taskStatus.IN_PROGRESS }
+              : taskStatus"
+            :key="key"
+            :value="key"
+          >
+            {{ value.label }}
+          </option>
         </select></label
       >
-      <p v-if="hasMoreTasks" class="muted">当前显示前 100 项，请按状态缩小范围。</p>
+      <div v-if="hasMoreTasks" class="pagination">
+        <button class="btn small" :disabled="loading || query.page <= 1" @click="loadPage(query.page - 1)">
+          上一页</button
+        >{{ query.page }} / {{ Math.ceil(listTotal / 100)
+        }}<button
+          class="btn small"
+          :disabled="loading || query.page * 100 >= listTotal"
+          @click="loadPage(query.page + 1)"
+        >
+          下一页
+        </button>
+      </div>
     </div>
     <div v-if="errorText" class="error-state" role="alert">
       {{ errorText }}<button class="btn small" @click="load">重新加载</button>
     </div>
-    <div v-else-if="loading && !tasks.length" class="panel empty-state">正在整理护理任务…</div>
+    <div v-else-if="loading && !tasks.length" class="panel empty-state" role="status" aria-busy="true">
+      正在整理护理任务…
+    </div>
     <div v-else-if="!tasks.length" class="panel empty-state">
       <UiIcon name="check-circle" :size="40" />
       <h3>当前没有护理任务</h3>
       <p>试试切换日期或状态。</p>
     </div>
-    <div v-else class="timeline">
+    <div v-else class="timeline" :aria-busy="loading" :inert="loading">
       <section v-for="[time, items] in groups" :key="time" class="time-block">
         <div class="time-label">
-          <span>{{ formatTime(time) }}</span><i></i>
+          <span
+            ><small v-if="query.overdue">{{ time.slice(5, 10) }}<br /></small>{{ formatTime(time) }}</span
+          ><i></i>
         </div>
         <div class="time-tasks">
           <article v-for="task in items" :key="task.id" class="task-card panel">
@@ -106,7 +140,8 @@ const {
               <h3>{{ task.careItemName }}</h3>
               <p>
                 <RouterLink :to="`/residents/${task.residentId}`">{{ task.residentName }}</RouterLink><span>·</span
-                >{{ formatTime(task.windowStart) }} — {{ formatTime(task.windowEnd) }}
+                >{{ query.overdue ? task.windowStart.slice(0, 10) : '' }} {{ formatTime(task.windowStart) }} —
+                {{ formatTime(task.windowEnd) }}
               </p>
             </div>
             <UiStatus :value="task.status" :map="taskStatus" />
@@ -227,6 +262,15 @@ const {
   border-radius: 50%;
   background: var(--ui-glass);
 }
+.time-label i {
+  transition:
+    background var(--ui-motion-fast),
+    box-shadow var(--ui-motion-base);
+}
+.time-block:is(:hover, :focus-within) .time-label i {
+  background: var(--ui-blue);
+  box-shadow: 0 0 0 5px #88a8d92e;
+}
 .time-tasks {
   flex: 1;
   min-width: 0;
@@ -270,7 +314,18 @@ const {
     flex-wrap: wrap;
   }
   .day-progress {
-    display: none;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .day-progress [role='progressbar'] {
+    flex: 1;
+  }
+  .day-progress > strong {
+    font-size: 18px;
   }
   .task-card {
     flex-wrap: wrap;

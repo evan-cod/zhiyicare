@@ -1,6 +1,6 @@
 import { http } from '@/shared/api/http'
 
-export interface Occupancy {
+interface Occupancy {
   residentId: number | null
   residentName: string | null
   residentNo: string | null
@@ -18,7 +18,7 @@ export interface Room {
   roomType: string
   beds: Bed[]
 }
-export interface Floor {
+interface Floor {
   id: number
   name: string
   floorNo: number

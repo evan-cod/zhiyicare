@@ -8,6 +8,8 @@ import com.hexiao.zhiyiyunhu.modules.identity.infrastructure.UserMapper;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.Optional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -29,12 +31,6 @@ public class IdentityService implements IdentityApi {
     @Override
     public Optional<CurrentUserView> findUser(Long userId) {
         SysUser user = userMapper.selectById(userId);
-        return user == null || !user.isActive() ? Optional.empty() : Optional.of(toView(user));
-    }
-
-    @Override
-    public Optional<CurrentUserView> findByUsername(String username) {
-        SysUser user = userMapper.selectOne(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getUsername, username));
         return user == null || !user.isActive() ? Optional.empty() : Optional.of(toView(user));
     }
 
@@ -67,6 +63,15 @@ public class IdentityService implements IdentityApi {
         update.setId(userId);
         update.setLastLoginAt(LocalDateTime.now(clock));
         userMapper.updateById(update);
+    }
+
+    @Override
+    public Map<Long, String> activeDisplayNames(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return userMapper.selectList(Wrappers.<SysUser>lambdaQuery()
+                        .select(SysUser::getId, SysUser::getDisplayName)
+                        .in(SysUser::getId, ids).eq(SysUser::getStatus, "ACTIVE"))
+                .stream().collect(Collectors.toMap(SysUser::getId, SysUser::getDisplayName));
     }
 
     private CurrentUserView toView(SysUser user) {

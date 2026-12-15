@@ -50,7 +50,8 @@ services:
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       ZYHH_AI_BASE_URL: http://ai-service:8001
-      ZYHH_AI_SERVICE_TOKEN: ${ZYAI_SERVICE_TOKEN:-local-dev-service-token}
+      ZYHH_AI_SERVICE_TOKEN: ${ZYAI_SERVICE_TOKEN:?请在 .env 中设置}
+      ZYHH_FILE_GRANT_SECRET: ${ZYHH_FILE_GRANT_SECRET:?请在 .env 中设置}
       ZYHH_SEED_ENABLED: ${ZYHH_SEED_ENABLED:-true}
       ZYHH_SESSION_SECURE: ${ZYHH_SESSION_SECURE:-false}
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
@@ -92,7 +93,7 @@ services:
       ZYAI_MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-root}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
       ZYAI_CHROMA_PATH: /app/data/chroma
       ZYAI_JAVA_BASE_URL: http://business-api:8080
-      ZYAI_JAVA_SERVICE_TOKEN: ${ZYAI_SERVICE_TOKEN:-local-dev-service-token}
+      ZYAI_JAVA_SERVICE_TOKEN: ${ZYAI_SERVICE_TOKEN:?请在 .env 中设置}
     depends_on:
       mongodb:
         condition: service_healthy

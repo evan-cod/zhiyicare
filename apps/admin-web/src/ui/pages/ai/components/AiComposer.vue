@@ -296,11 +296,6 @@ textarea::placeholder {
   .compact-model {
     max-width: 96px;
   }
-  .model-label {
-    max-width: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .ai-composer {
     border-radius: 24px;
   }

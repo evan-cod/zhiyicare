@@ -16,7 +16,7 @@ export interface NavigationAccess extends NavigationRoles {
   can(permission: string): boolean
 }
 
-export type NavGroup = [group: string, items: NavItem[]]
+type NavGroup = [group: string, items: NavItem[]]
 
 export function getNavItems(access: NavigationAccess): NavItem[] {
   const items: NavItem[] = [
@@ -70,6 +70,7 @@ export function getNavItems(access: NavigationAccess): NavItem[] {
     items.push({ path: '/knowledge', label: '知识库', icon: 'book', group: '智能', permission })
   }
 
+  items.push({ path: '/audit', label: '操作记录', icon: 'history', group: '管理', permission: 'audit:read' })
   return items.filter((item) => access.can(item.permission))
 }
 
@@ -95,10 +96,4 @@ export function getRoleLabel(access: NavigationRoles): string {
   if (access.isCaregiver) return '护理员'
   if (access.isAdmin) return '系统管理员'
   return '用户'
-}
-
-export function getScopeLabel(access: NavigationRoles): string {
-  if (access.isAdmin) return '系统管理视角'
-  if (access.isSupervisor) return '全机构视角'
-  return '本人负责范围'
 }

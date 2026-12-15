@@ -18,7 +18,7 @@ const actions: Record<string, string> = {
 </script>
 <template>
   <UiDrawer :open="open" title="任务执行记录" @close="emit('close')">
-    <div v-if="loading" class="empty-state">正在加载记录…</div>
+    <div v-if="loading" class="empty-state" role="status" aria-busy="true">正在加载记录…</div>
     <div v-else-if="error" class="error-state" role="alert">
       {{ error }}<button class="btn small" @click="emit('retry')">重试</button>
     </div>

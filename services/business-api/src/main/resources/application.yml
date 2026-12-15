@@ -87,5 +87,12 @@ zyyh:
     service-token: ${ZYHH_AI_SERVICE_TOKEN:local-dev-service-token}
     connect-timeout-ms: 5000
     read-timeout-ms: 120000
+    rate-limit:
+      enabled: ${ZYHH_AI_RATE_LIMIT_ENABLED:true}
+      max-requests: ${ZYHH_AI_RATE_LIMIT_MAX_REQUESTS:10}
+      window-seconds: ${ZYHH_AI_RATE_LIMIT_WINDOW_SECONDS:60}
+  file:
+    grant-secret: ${ZYHH_FILE_GRANT_SECRET:}
+    grant-ttl-seconds: ${ZYHH_FILE_GRANT_TTL_SECONDS:120}
 
 app-name: zhiyiyunhu

@@ -1,5 +1,6 @@
 package com.hexiao.zhiyiyunhu.modules.aireport.dto;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -15,7 +16,7 @@ public final class ReportDtos {
                                       @NotBlank @Size(max = 128) String title) {
     }
 
-    /** 草稿输入。只在 report 处于 DRAFT 或上一轮已终结时可改。 */
+    /** 只有报告及输入均为 DRAFT 时可修改。 */
     public record SaveInputRequest(String manualText,
                                    List<MetricInput> metrics,
                                    List<Long> fileIds) {
@@ -27,9 +28,17 @@ public final class ReportDtos {
                               String referenceText) {
     }
 
+    /**
+     * 四个期望版本均为必填。为兼容现有页面，也可通过同名 query 参数传递；
+     * 服务端集中校验，省略任何一个都会返回 400，而不是退化为无条件审核。
+     */
     public record ReviewRequest(@NotBlank @Pattern(regexp = "CONFIRMED|REJECTED|NEEDS_MORE_INPUT",
             message = "审核结论取值不合法") String decision,
-                                @Size(max = 1000) String comment) {
+                                @Size(max = 1000) String comment,
+                                Integer expectedRevision,
+                                Integer expectedAttempt,
+                                Integer expectedResultVersion,
+                                Integer expectedVersion) {
     }
 
     public record ReportView(Long id, Long residentId, String residentName, String title,
@@ -55,7 +64,25 @@ public final class ReportDtos {
                                  String updatedAt) {
     }
 
-    /** 提交结果：202 受理，返回本轮 revision 与 attempt。 */
     public record SubmitResponse(Long reportId, int revision, int attempt, String executionStatus) {
+    }
+
+    public record CancelResponse(Long reportId, int revision, int attempt,
+                                 String executionStatus, String jobId) {
+    }
+
+    /** AI 进度与本地并发版本；jobId 只能来自 MySQL 当前 attempt，不能由客户端指定。 */
+    public record ProgressView(Long reportId, String jobId, Integer inputRevision, Integer attempt,
+                               String executionStatus, String stage, Integer progress,
+                               Integer resultVersion, String syncStatus, String error,
+                               String updatedAt, Integer version) {
+    }
+
+    /** 当前精确 (revision, attempt, resultVersion) 的 MySQL 结果快照。 */
+    public record ResultView(Long reportId, String jobId, Integer inputRevision, Integer attempt,
+                             Integer resultVersion, String executionStatus, String summary,
+                             JsonNode abnormalItems, JsonNode needsInput, JsonNode warnings,
+                             JsonNode sourceReferences, JsonNode modelMetadata, String resultDigest,
+                             String createdAt, Integer version) {
     }
 }

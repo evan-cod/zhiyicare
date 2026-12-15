@@ -2,6 +2,10 @@
 node_modules/
 dist/
 target/
+# 在线发布的组装产物与临时输出，不纳入版本控制
+outputs/
+# 已发布应用的本地标记文件
+.wbapp_*.genie
 # 前端构建产物被复制进后端静态目录用于本机同源演示，不纳入版本控制
 services/business-api/src/main/resources/static/
 .venv/
@@ -27,6 +31,9 @@ htmlcov/
 # Sensitive runtime payloads; use synthetic fixtures only
 uploads/
 backups/
+/services/business-api/data/files/
+/services/ai-service/data/chroma/
 
 # 本机开发工具状态（Claude Code 预览配置等）
 .claude/
+.workbuddy/

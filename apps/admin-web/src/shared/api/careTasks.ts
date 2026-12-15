@@ -16,7 +16,7 @@ export interface TaskView {
   version: number
 }
 
-export interface TaskRecord {
+interface TaskRecord {
   id: number
   action: string
   operatorName: string
@@ -30,7 +30,7 @@ export interface TaskDetail {
   records: TaskRecord[]
 }
 
-export interface ResidentBatchResult {
+interface ResidentBatchResult {
   residentId: number
   residentName?: string
   outcome: string
@@ -51,6 +51,7 @@ export interface BatchResponse {
 
 export const careTasksApi = {
   list: (params: {
+    overdue?: boolean
     status?: string
     date?: string
     residentId?: number

@@ -47,11 +47,12 @@ public class CareTaskController {
                                                   @RequestParam(required = false) LocalDate date,
                                                   @RequestParam(required = false) Long residentId,
                                                   @RequestParam(required = false) Long assigneeId,
+                                                  @RequestParam(defaultValue = "false") boolean overdue,
                                                   @RequestParam(required = false) Long page,
                                                   @RequestParam(required = false) Long size) {
         CurrentUserView user = permissions.requirePermission("care-task:read");
         PageQuery query = PageQuery.of(page, size);
-        return ApiResponse.of(service.list(user, status, date, residentId, assigneeId, query.page(), query.size()));
+        return ApiResponse.of(service.list(user, status, date, residentId, assigneeId, overdue, query.page(), query.size()));
     }
 
     @GetMapping("/{id}")

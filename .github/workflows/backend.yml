@@ -1,0 +1,121 @@
+name: backend
+
+on:
+  pull_request:
+    paths:
+      - 'services/business-api/**'
+      - 'services/ai-service/**'
+      - 'contracts/**'
+      - 'tools/ops/**'
+      - 'deploy/**'
+      - '.github/workflows/backend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'services/business-api/**'
+      - 'services/ai-service/**'
+      - 'contracts/**'
+      - 'tools/ops/**'
+      - 'deploy/**'
+      - '.github/workflows/backend.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  business-api:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-ci-mysql-password
+          MYSQL_DATABASE: zyhh_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -uroot -psynthetic-ci-mysql-password --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    defaults:
+      run:
+        working-directory: services/business-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Java 单元测试
+        run: mvn -B --no-transfer-progress test
+      - name: Redis 原子限流集成测试
+        run: mvn -B --no-transfer-progress -Dtest=RateLimiterRedisIT test
+        env:
+          ZYHH_TEST_REDIS_HOST: 127.0.0.1
+          ZYHH_TEST_REDIS_PORT: '6379'
+      - name: MySQL 迁移与报告持久化集成测试
+        run: mvn -B --no-transfer-progress -Dtest=ReportMigrationMySQLIT test
+        env:
+          ZYHH_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/zyhh_ci?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+          ZYHH_TEST_MYSQL_USER: root
+          ZYHH_TEST_MYSQL_PASSWORD: synthetic-ci-mysql-password
+
+  ai-service:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7.0
+        env:
+          MONGO_INITDB_ROOT_USERNAME: root
+          MONGO_INITDB_ROOT_PASSWORD: synthetic-ci-password
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --username root --password synthetic-ci-password --authenticationDatabase admin --eval 'db.adminCommand({ping:1}).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: services/ai-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: services/ai-service/pyproject.toml
+      - name: 安装运行与测试依赖
+        run: python -m pip install -e '.[test]'
+      - name: Python 单元测试
+        run: python -m pytest tests/unit -q
+        env:
+          ZYAI_LLM_API_KEY: ''
+          ZYAI_EMBEDDING_API_KEY: ''
+      - name: MongoDB 持久恢复集成测试
+        run: python tests/integration/test_mongo_recovery.py -v
+        env:
+          ZYAI_TEST_MONGO_URI: mongodb://root:synthetic-ci-password@127.0.0.1:27017/?authSource=admin
+          ZYAI_LLM_API_KEY: ''
+          ZYAI_EMBEDDING_API_KEY: ''
+
+  operations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 运维脚本单元测试
+        run: python -m unittest discover -s tools/ops/tests -v

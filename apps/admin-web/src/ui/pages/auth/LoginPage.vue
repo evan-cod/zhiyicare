@@ -548,7 +548,26 @@ function submitLogin() {
   border: 0;
   border-radius: 9px;
   background: transparent;
-  transition: background-color 180ms;
+  transition:
+    background-color 180ms,
+    transform var(--ui-motion-fast) var(--ui-ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .password-toggle:enabled:active {
+    transform: scale(0.92);
+  }
+  .role-card:enabled:active {
+    transform: translateY(-1px) scale(0.985);
+  }
+  .role-card.is-selected .role-check svg {
+    animation: check-arrival var(--ui-motion-base) var(--ui-ease-out);
+  }
+  @keyframes check-arrival {
+    from {
+      transform: scale(0.65);
+      opacity: 0;
+    }
+  }
 }
 .password-toggle:hover:not(:disabled) {
   background: #e5eef7;

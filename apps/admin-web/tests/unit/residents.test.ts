@@ -240,8 +240,9 @@ describe('useResidentList', () => {
     state.openCreate()
     expect(state.formOpen.value).toBe(true)
     expect(state.editing.value).toBeNull()
-    state.closeForm()
+    state.formOpen.value = false
     state.openEdit(resident)
+    expect(state.formOpen.value).toBe(true)
     expect(state.editing.value).toEqual(resident)
 
     expect(await state.removeAssignment(resident, 7)).toBe(true)

@@ -4,7 +4,7 @@ import { knowledgeApi } from '../api/knowledge'
 import { isKnowledgeIndexing, useKnowledgeLibrary } from './useKnowledgeLibrary'
 import { useKnowledgeReader, type KnowledgeReaderTarget } from './useKnowledgeReader'
 
-export interface KnowledgeCreateInput {
+interface KnowledgeCreateInput {
   title: string
   description?: string
   category?: string
@@ -75,6 +75,11 @@ export function useKnowledgeWorkspace() {
     try {
       for (const file of files) {
         try {
+          if (!/\.(pdf|docx|md|txt)$/i.test(file.name)) throw new Error('请选择 PDF、DOCX、Markdown 或 TXT 文档')
+          const binary = /\.(pdf|docx)$/i.test(file.name)
+          if (!file.size) throw new Error('文件内容为空')
+          if (file.size > (binary ? 20 * 1024 * 1024 : 512 * 1024))
+            throw new Error(binary ? '文件超过 20 MiB' : '文本超过 512 KiB')
           await knowledgeApi.upload(file, category)
           accepted++
         } catch (reason: any) {

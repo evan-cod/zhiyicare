@@ -1,11 +1,13 @@
-export interface CareTaskListQuery {
+interface CareTaskListQuery {
+  overdue?: boolean
   date: string
   status: string
   page: number
 }
 
-export interface CareTaskRequestSnapshot {
+interface CareTaskRequestSnapshot {
   id: number
+  overdue?: boolean
   date: string
   status?: string
   page: number
@@ -21,6 +23,7 @@ export function createCareTaskRequestGuard() {
   function capture(query: CareTaskListQuery): CareTaskRequestSnapshot {
     return {
       id: ++latestRequest,
+      overdue: query.overdue,
       date: query.date,
       status: query.status || undefined,
       page: query.page
@@ -31,6 +34,7 @@ export function createCareTaskRequestGuard() {
     return (
       snapshot.id === latestRequest &&
       snapshot.date === query.date &&
+      snapshot.overdue === query.overdue &&
       snapshot.status === (query.status || undefined) &&
       snapshot.page === query.page
     )

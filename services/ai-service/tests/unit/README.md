@@ -1,19 +1,16 @@
 # Python 测试：unit
 
-现有单元测试不调用外部模型或数据库。
+现有单元测试不调用外部模型或业务数据库；异步场景使用标准库 `IsolatedAsyncioTestCase`。
 
-| 文件 | 覆盖范围 |
+| 文件 / 分组 | 覆盖范围 |
 |---|---|
-| `test_chunker.py` | 文本分块、标题、长度边界与意图归一化 |
-| `test_sse_frames.py` | SSE 格式与中文编码 |
-| `test_chat_sources.py` | 来源、引用、问答流与历史，异步测试使用标准库 `IsolatedAsyncioTestCase` |
+| `test_chunker.py` / `test_sse_frames.py` | 分块、长度边界、SSE 格式与中文编码 |
+| `test_chat_sources.py` / `test_chat_recovery.py` | 问答来源、引用、历史清洗与追问、工具参数边界、租约恢复、旧 worker fencing |
+| `test_knowledge_ingest.py` / `test_java_knowledge_file.py` | 文本限制、版本化知识下载、grant 和完整性校验 |
+| `test_document_parsers.py` / `test_document_quality_gate.py` | PDF/DOCX/图片解析、文本层优先、来源完整性 |
+| `test_subprocess_ocr.py` | 本地 OCR 子进程、硬超时和清理 |
+| `test_report_sources.py` / `test_report_analysis_quality.py` | 报告附件编排、质量门、错误分类和模型元数据 |
+| `test_report_recovery.py` | 报告终态恢复、可信旧结果保留、回调补偿 |
+| `test_java_report_file.py` | 版本化报告 grant/content、大小和 SHA-256 校验 |
 
-运行全部测试：`PYTHONPATH=src python -m pytest tests/unit`。以下为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
-|---|---|
-| `test_report_quality_gate.py` | 不清晰和缺字段转 NEEDS_INPUT |
-| `test_graph_routes.py` | 分支与工具白名单 |
-| `test_job_transitions.py` | 合法迁移与取消 |
-
-已实现 `test_chat_sources.py`：文档检索回退、引用编号校验、业务失败不猜测、问候及身份路由、正文先于持久化输出、断流时释放会话、来源与问答历史持久化。用 unittest 或 pytest 运行，无外部模型和数据库依赖。
+2026-12-05 最终全量运行：120 项通过、22 个子测试通过，包含真实 Mongo 3 项，无跳过。测试均使用合成数据。

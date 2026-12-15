@@ -1,39 +1,40 @@
 import { computed, onMounted, onScopeDispose, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
-import { reportsApi, type Report, type ReviewDecision } from '../api/reports'
+import { reportsApi, type ReportEvidence, type Report, type ReviewDecision } from '../api/reports'
 import { useReportInput, type ReportInputMode } from './useReportInput'
 
-export const REPORT_POLL_INTERVAL_MS = 4000
+const REPORT_POLL_INTERVAL_MS = 4000
 
 export interface ReportVersion {
   revision: number
   attempt: number
   resultVersion: number
+  version: number
 }
 
-export type ReviewResult = 'success' | 'conflict' | 'error' | 'ignored'
+type ReviewResult = 'success' | 'conflict' | 'error' | 'ignored'
 
-export function isAnalyzingReport(report?: Report | null): boolean {
+function isAnalyzingReport(report?: Report | null): boolean {
   return !!report && ['SUBMITTING', 'QUEUED', 'RUNNING'].includes(report.executionStatus)
 }
 
-export function needsNewReportRevision(report?: Report | null): boolean {
+function needsNewReportRevision(report?: Report | null): boolean {
   return (
     report?.currentInput.locked === true &&
     (report.reviewStatus === 'NEEDS_MORE_INPUT' || report.executionStatus === 'NEEDS_INPUT')
   )
 }
 
-export function isReportInputEditable(report?: Report | null): boolean {
+function isReportInputEditable(report?: Report | null): boolean {
   if (!report || isAnalyzingReport(report)) return false
   if (report.reviewStatus === 'PENDING' || report.reviewStatus === 'CONFIRMED') return false
   return !report.currentInput.locked
 }
 
-export function canRetryPersistedRevision(report?: Report | null): boolean {
+function canRetryPersistedRevision(report?: Report | null): boolean {
   return report?.executionStatus === 'FAILED' && report.currentInput.locked && !needsNewReportRevision(report)
 }
 
-export function isVersionConflict(error: any): boolean {
+function isVersionConflict(error: any): boolean {
   return error?.status === 409 || error?.code === 'VERSION_CONFLICT'
 }
 
@@ -45,6 +46,9 @@ function inputMode(report: Report): ReportInputMode {
 /** 详情请求、轮询、提交和审核的统一生命周期与版本保护。 */
 export function useReportDetail(reportId: MaybeRefOrGetter<number>) {
   const report = ref<Report | null>(null)
+  const evidence = ref<ReportEvidence>()
+  const evidenceError = ref('')
+  const evidenceLoading = ref(false)
   const initialLoading = ref(true)
   const refreshing = ref(false)
   const detailError = ref<{ message: string; status?: number } | null>(null)
@@ -67,7 +71,6 @@ export function useReportDetail(reportId: MaybeRefOrGetter<number>) {
   const retryFailed = computed(() => canRetryPersistedRevision(report.value))
   const isAnalyzing = computed(() => isAnalyzingReport(report.value))
   const busy = computed(() => saving.value || submitting.value || reviewing.value || input.uploading.value)
-  const showPersistedInput = computed(() => !!report.value?.currentInput.locked && !needsNewRevision.value)
   const canSubmit = computed(() => {
     const current = report.value
     if (!current || busy.value || isAnalyzingReport(current)) return false
@@ -100,10 +103,38 @@ export function useReportDetail(reportId: MaybeRefOrGetter<number>) {
     }, REPORT_POLL_INTERVAL_MS)
   }
 
+  async function loadEvidence(snapshot: Report, generation: number) {
+    evidence.value = undefined
+    evidenceError.value = ''
+    evidenceLoading.value = snapshot.currentResultVersion > 0 && !isAnalyzingReport(snapshot)
+    if (!evidenceLoading.value) return
+    try {
+      const data = await reportsApi.result(snapshot.id)
+      if (!currentLoad(generation, snapshot.id)) return
+      if (
+        data?.reportId !== snapshot.id ||
+        data.inputRevision !== snapshot.currentRevision ||
+        data.attempt !== snapshot.currentAttempt ||
+        data.resultVersion !== snapshot.currentResultVersion ||
+        data.version !== snapshot.version
+      ) {
+        evidenceError.value = '报告版本已变化，请刷新后核对分析依据。'
+        return
+      }
+      evidence.value = data
+    } catch (e) {
+      if (currentLoad(generation, snapshot.id))
+        evidenceError.value = e instanceof Error ? e.message : '无法加载分析依据'
+    } finally {
+      if (currentLoad(generation, snapshot.id)) evidenceLoading.value = false
+    }
+  }
+
   async function load() {
     if (disposed) return
     const id = toValue(reportId)
     const generation = ++loadGeneration
+    evidenceLoading.value = false
     clearPoll()
 
     if (!Number.isInteger(id) || id <= 0) {
@@ -128,6 +159,7 @@ export function useReportDetail(reportId: MaybeRefOrGetter<number>) {
       const data = await reportsApi.get(id)
       if (!currentLoad(generation, id)) return
       report.value = data
+      void loadEvidence(data, generation)
       input.syncFromReport(data, inputMode(data))
     } catch (error: any) {
       if (!currentLoad(generation, id)) return
@@ -271,6 +303,9 @@ export function useReportDetail(reportId: MaybeRefOrGetter<number>) {
 
   return {
     report,
+    evidence,
+    evidenceError,
+    evidenceLoading,
     initialLoading,
     refreshing,
     detailError,
@@ -285,7 +320,6 @@ export function useReportDetail(reportId: MaybeRefOrGetter<number>) {
     needsNewRevision,
     retryFailed,
     isAnalyzing,
-    showPersistedInput,
     busy,
     canSubmit,
     ...input,

@@ -48,18 +48,21 @@ const router = createRouter({
         {
           path: 'my-tasks',
           name: 'my-tasks',
+          props: (route) => ({ overdue: route.query.overdue === 'true' }),
           component: () => import('@/ui/pages/care-tasks/MyTasksPage.vue'),
           meta: { title: '我的任务', permission: 'care-task:read' }
         },
         {
           path: 'care-tasks',
           name: 'care-tasks',
+          props: (route) => ({ overdue: route.query.overdue === 'true' }),
           component: () => import('@/ui/pages/care-tasks/CareTaskPage.vue'),
           meta: { title: '护理任务', permission: 'care-task:read' }
         },
         {
           path: 'reports',
           name: 'reports',
+          props: (route) => ({ pending: route.query.review === 'PENDING' }),
           component: () => import('@/ui/pages/reports/ReportListPage.vue'),
           meta: { title: '体检报告', permission: 'report:read' }
         },
@@ -81,6 +84,12 @@ const router = createRouter({
           name: 'knowledge',
           component: () => import('@/ui/pages/knowledge/KnowledgeView.vue'),
           meta: { title: '知识库', anyOf: ['knowledge:read', 'knowledge:manage'] }
+        },
+        {
+          path: 'audit',
+          name: 'audit',
+          component: () => import('@/ui/pages/audit/AuditPage.vue'),
+          meta: { title: '操作记录', permission: 'audit:read' }
         },
         {
           path: 'system',

@@ -1,40 +1,53 @@
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 
-marked.setOptions({ breaks: true, gfm: true })
+const formattingTags = [
+  'p',
+  'br',
+  'strong',
+  'em',
+  'ul',
+  'ol',
+  'li',
+  'code',
+  'pre',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'blockquote',
+  'hr',
+  'table',
+  'thead',
+  'tbody',
+  'tr',
+  'th',
+  'td'
+]
 
-/**
- * 把模型返回的 Markdown 渲染为安全 HTML。
- * 模型输出属于不可信内容：必须经 DOMPurify 清洗，禁止脚本与内联事件。
- */
-export function renderMarkdown(source: string): string {
-  const raw = marked.parse(source ?? '', { async: false }) as string
-  return DOMPurify.sanitize(raw, {
-    ALLOWED_TAGS: [
-      'p',
-      'br',
-      'strong',
-      'em',
-      'ul',
-      'ol',
-      'li',
-      'code',
-      'pre',
-      'h1',
-      'h2',
-      'h3',
-      'h4',
-      'blockquote',
-      'hr',
-      'table',
-      'thead',
-      'tbody',
-      'tr',
-      'th',
-      'td'
-    ],
-    ALLOWED_ATTR: []
+/** 两种正文都来自不可信输入。仅知识库允许参考链接，助手保留单换行。 */
+function markdownTemplate(source: string, kind: 'answer' | 'document') {
+  const documentMode = kind === 'document'
+  const raw = marked.parse(source ?? '', { async: false, gfm: true, breaks: !documentMode })
+  const template = document.createElement('template')
+  template.innerHTML = DOMPurify.sanitize(raw, {
+    ALLOWED_TAGS: documentMode ? [...formattingTags, 'a'] : formattingTags,
+    ALLOWED_ATTR: documentMode ? ['href', 'title'] : []
   })
+  return template
+}
+
+export function renderKnowledgeMarkdown(source: string): string {
+  const template = markdownTemplate(source, 'document')
+  for (const link of template.content.querySelectorAll('a')) {
+    if (!/^https?:\/\//i.test(link.getAttribute('href') ?? '')) {
+      link.replaceWith(...link.childNodes)
+    } else {
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+    }
+  }
+  return template.innerHTML
 }
 
 /** 在清洗后的文本节点中标记已核对引用，来源信息通过 DOM 属性赋值，避免 HTML 注入。 */
@@ -48,8 +61,7 @@ export function renderCitedMarkdown(
     snippet: string
   }>
 ): string {
-  const template = document.createElement('template')
-  template.innerHTML = renderMarkdown(source)
+  const template = markdownTemplate(source, 'answer')
   const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT)
   const nodes: Text[] = []
   while (walker.nextNode()) nodes.push(walker.currentNode as Text)
@@ -64,7 +76,7 @@ export function renderCitedMarkdown(
       fragment.append(text.slice(offset, match.index))
       const citation = citations.find((c) => c.sourceIndex === Number(match[1]))
       if (citation) {
-        // 真实按钮让键盘用户可以用 Enter/Space 激活引用，由 ChatStream 代理点击事件展开来源。
+        // 真实按钮让键盘用户可以用 Enter/Space 激活引用，由 AiTranscript 代理点击事件展开来源。
         const marker = document.createElement('sup')
         marker.className = 'source-marker'
         const button = document.createElement('button')

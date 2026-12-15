@@ -5,26 +5,26 @@ import { careTasksApi as defaultCareTasksApi, type BatchResponse } from '@/share
 import { toast } from '@/ui/composables/toast'
 import { carePlansApi as defaultCarePlansApi, type CareItem, type CarePlan, type PlanItem } from '../api/carePlans'
 
-export interface PlanDraft {
+interface PlanDraft {
   startDate: string
   endDate: string
   note: string
   items: PlanItem[]
 }
 
-export interface GenerateForm {
+interface GenerateForm {
   planId: number | null
   fromDate: string
   toDate: string
 }
 
-export interface CarePlanNotifications {
+interface CarePlanNotifications {
   success(message: string): void
   error(message: string): void
   warning(message: string): void
 }
 
-export interface CarePlanWorkspaceOptions {
+interface CarePlanWorkspaceOptions {
   plansApi?: Pick<typeof defaultCarePlansApi, 'items' | 'byResident' | 'create' | 'publish'>
   residentsApi?: Pick<typeof defaultResidentsApi, 'list'>
   tasksApi?: Pick<typeof defaultCareTasksApi, 'batch'>
@@ -37,13 +37,37 @@ function errorMessage(error: any, fallback: string): string {
   return error?.message ?? fallback
 }
 
+function shanghaiDate(value: Date): string {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(value)
+  const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `${date.year}-${date.month}-${date.day}`
+}
+
+function plusCalendarDays(date: string, days: number): string {
+  const [year, month, day] = date.split('-').map(Number)
+  const result = new Date(Date.UTC(year!, month! - 1, day! + days))
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(result)
+  const value = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `${value.year}-${value.month}-${value.day}`
+}
+
 export function createBlankPlanItem(careItemId = 0): PlanItem {
   return { careItemId, frequency: '每日一次', timeSlots: '08:00', assigneeId: null }
 }
 
 export function createPlanDraft(careItems: CareItem[], now = new Date()): PlanDraft {
   return {
-    startDate: now.toISOString().slice(0, 10),
+    startDate: shanghaiDate(now),
     endDate: '',
     note: '',
     items: [createBlankPlanItem(careItems[0]?.id ?? 0)]
@@ -68,11 +92,9 @@ export function createPlanPayload(residentId: number, draft: PlanDraft): Record<
 
 /** 与原页面一致：今天起，向后 6 天，共 7 个自然日。 */
 export function defaultGenerationRange(now = new Date()): Pick<GenerateForm, 'fromDate' | 'toDate'> {
-  const next = new Date(now)
-  next.setDate(next.getDate() + 6)
   return {
-    fromDate: now.toISOString().slice(0, 10),
-    toDate: next.toISOString().slice(0, 10)
+    fromDate: shanghaiDate(now),
+    toDate: plusCalendarDays(shanghaiDate(now), 6)
   }
 }
 
@@ -100,7 +122,6 @@ export function useCarePlans(options: CarePlanWorkspaceOptions = {}) {
 
   const canManagePlans = computed(() => auth.can('care-plan:manage'))
   const canGenerateTasks = computed(() => auth.can('care-task:create'))
-  const activePlan = computed(() => plans.value.find((plan) => plan.status === 'ACTIVE') ?? null)
   const selectedResidentInfo = computed(
     () => residents.value.find((resident) => resident.id === selectedResident.value) ?? null
   )
@@ -333,7 +354,6 @@ export function useCarePlans(options: CarePlanWorkspaceOptions = {}) {
     selectedResident,
     selectedResidentInfo,
     plans,
-    activePlan,
     careItems,
     residentsLoading,
     loading,

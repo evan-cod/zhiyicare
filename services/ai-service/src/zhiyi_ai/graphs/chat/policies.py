@@ -8,8 +8,11 @@ MAX_STEPS = 8
 MAX_TOOL_CALLS = 3
 # 检索结果低于该相似度不采用
 MIN_RETRIEVAL_SCORE = 0.30
-# 问题长度上限
+# 问题长度上限，与 Java AskRequest 保持一致
 MAX_QUESTION_CHARS = 2000
+# 近期对话只用于理解追问；限制条数和单条长度，避免历史挤占本轮上下文
+MAX_HISTORY_MESSAGES = 6
+MAX_HISTORY_MESSAGE_CHARS = 4000
 
 ASSISTANT_NAME = "智颐护理助手"
 ASSISTANT_DESCRIPTION = "我可以帮你查护理规范、解答日常照护问题，也能按你的权限查询机构业务数据。"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vSlidingSelection } from '@/ui/composables/interaction'
 /* global HTMLSelectElement */
 import { computed, reactive, ref, watch } from 'vue'
 import {
@@ -7,7 +8,7 @@ import {
   type KnowledgeUploadFailure
 } from '@/features/knowledge/composables/useKnowledgeWorkspace'
 import { knowledgeCategoryLabels } from '@/features/knowledge/composables/useKnowledgeLibrary'
-import { renderKnowledgeMarkdown } from '@/features/knowledge/utils/markdown'
+import { renderKnowledgeMarkdown } from '@/shared/utils/markdown'
 import { formatDateTime } from '@/shared/types'
 import { documentStatus, ingestStatus, publishStatus } from '@/shared/constants/status'
 import UiIcon from '@/ui/components/UiIcon.vue'
@@ -32,6 +33,7 @@ const reader = reactive(workspace.reader)
 const documentHtml = computed(() => renderKnowledgeMarkdown(reader.contentHtmlSource))
 const createOpen = ref(false)
 const uploadOpen = ref(false)
+const dragActive = ref(false)
 const editOpen = ref(false)
 const formError = ref('')
 const actionError = ref('')
@@ -61,6 +63,7 @@ function startUpload() {
   formError.value = ''
   files.value = []
   failures.value = []
+  dragActive.value = false
   uploadOpen.value = true
 }
 async function create() {
@@ -84,7 +87,14 @@ async function create() {
   }
 }
 function selectFiles(event: Event) {
-  files.value = Array.from((event.target as HTMLInputElement).files ?? [])
+  const input = event.target as HTMLInputElement
+  stageFiles(input.files)
+  input.value = ''
+}
+function stageFiles(selection?: globalThis.FileList | null) {
+  dragActive.value = false
+  if (uploading.value || !selection?.length) return
+  files.value = Array.from(selection)
   failures.value = []
   formError.value = ''
 }
@@ -190,12 +200,17 @@ function changeVersion(event: Event) {
         </div>
       </section>
       <div class="library-controls">
-        <div class="tabs">
-          <button :class="{ active: library.categoryFilter === 'ALL' }" @click="library.categoryFilter = 'ALL'">
+        <div v-sliding-selection class="tabs" role="group" aria-label="资料分类">
+          <button
+            :aria-pressed="library.categoryFilter === 'ALL'"
+            :class="{ active: library.categoryFilter === 'ALL' }"
+            @click="library.categoryFilter = 'ALL'"
+          >
             全部资料</button
           ><button
             v-for="(label, category) in knowledgeCategoryLabels"
             :key="category"
+            :aria-pressed="library.categoryFilter === category"
             :class="{ active: library.categoryFilter === category }"
             @click="library.categoryFilter = category"
           >
@@ -243,7 +258,7 @@ function changeVersion(event: Event) {
         <div v-if="library.error" class="error-state" role="alert">
           {{ library.error }}<button class="btn small" @click="library.load()">重试</button>
         </div>
-        <div v-else-if="library.loading" class="empty-state">正在读取文档目录…</div>
+        <div v-else-if="library.loading" class="empty-state" role="status" aria-busy="true">正在读取文档目录…</div>
         <div v-else-if="!library.filteredDocuments.length" class="empty-state">
           <UiIcon name="book" :size="34" />
           <h3>{{ library.hasFilters ? '没有找到匹配的资料' : '暂无知识文档' }}</h3>
@@ -307,7 +322,7 @@ function changeVersion(event: Event) {
       </section>
     </template>
     <UiDrawer :open="reader.detailVisible" title="文档阅读" width="850px" @close="reader.closeDetail()">
-      <div v-if="reader.detailLoading" class="empty-state">正在读取文档…</div>
+      <div v-if="reader.detailLoading" class="empty-state" role="status" aria-busy="true">正在读取文档…</div>
       <p v-if="reader.detailError" class="error-state">{{ reader.detailError }}</p>
       <template v-if="reader.detail"
         ><div class="reader-heading">
@@ -322,17 +337,29 @@ function changeVersion(event: Event) {
           </div>
         </div>
         <div class="reader-toolbar">
-          <div class="tabs">
-            <button :class="{ active: reader.activeTab === 'content' }" @click="reader.activeTab = 'content'">
+          <div v-sliding-selection class="tabs" role="group" aria-label="文档视图">
+            <button
+              :aria-pressed="reader.activeTab === 'content'"
+              :class="{ active: reader.activeTab === 'content' }"
+              @click="reader.activeTab = 'content'"
+            >
               阅读全文</button
             ><button
               v-if="canManage"
+              :aria-pressed="reader.activeTab === 'versions'"
               :class="{ active: reader.activeTab === 'versions' }"
               @click="reader.activeTab = 'versions'"
             >
               版本管理
             </button>
           </div>
+          <a
+            v-if="reader.content?.hasFile"
+            class="btn small"
+            :href="`/api/v1/knowledge/versions/${reader.content.versionId}/file/content`"
+            download
+            ><UiIcon name="download" :size="16" />下载原件</a
+          >
           <button v-if="canManage" class="btn soft small" :disabled="preparingEdit" @click="startEdit">
             {{ preparingEdit ? '正在准备…' : '编辑正文' }}
           </button>
@@ -353,7 +380,7 @@ function changeVersion(event: Event) {
               </option>
             </select>
           </div>
-          <p v-if="reader.contentLoading" class="empty-state">正文加载中…</p>
+          <p v-if="reader.contentLoading" class="empty-state" role="status" aria-busy="true">正文加载中…</p>
           <div v-else-if="reader.contentError" class="error-state">
             {{ reader.contentError
             }}<button class="btn small" @click="reader.loadContent(reader.selectedVersionId)">重新加载</button>
@@ -464,20 +491,36 @@ function changeVersion(event: Event) {
               {{ label }}
             </option>
           </select></label
-        ><label class="upload-zone"
-          ><UiIcon name="upload" :size="30" /><strong>选择知识文档</strong
-          ><span>支持 UTF-8 Markdown / TXT，可一次选择多份，每份最多 512 KiB</span
+        ><label
+          class="upload-zone"
+          :class="{ 'is-dragging': dragActive, 'is-busy': uploading }"
+          @dragover.prevent="dragActive = !uploading && $event.dataTransfer?.types.includes('Files') === true"
+          @dragleave="dragActive = false"
+          @drop.prevent="stageFiles($event.dataTransfer?.files)"
+          ><UiIcon name="upload" :size="30" /><strong>{{
+            dragActive ? '松开以选择文档' : '点击选择或拖入知识文档'
+          }}</strong
+          ><span>支持 PDF、DOCX（每份最多 20 MiB，PDF 最多 30 页）和 UTF-8 Markdown、TXT（每份最多 512 KiB）</span
           ><input
             type="file"
-            accept=".md,.txt"
+            accept=".pdf,.docx,.md,.txt"
             multiple
             :disabled="uploading"
             aria-label="选择知识文档"
             @change="selectFiles"
         /></label>
-        <div v-for="file in files" :key="`${file.name}-${file.lastModified}`" class="upload-file">
+        <div v-for="(file, index) in files" :key="`${index}-${file.name}-${file.lastModified}`" class="upload-file">
           <UiIcon name="file" :size="18" /><span>{{ file.name }}</span
           ><small>{{ (file.size / 1024).toFixed(1) }} KB</small>
+          <button
+            class="btn small icon-btn"
+            type="button"
+            :disabled="uploading"
+            :aria-label="`移除 ${file.name}`"
+            @click="files.splice(index, 1)"
+          >
+            <UiIcon name="close" :size="14" />
+          </button>
           <p v-if="failures.find((item) => item.file === file)" class="error-state">
             {{ failures.find((item) => item.file === file)?.error }}
           </p>
@@ -838,6 +881,38 @@ function changeVersion(event: Event) {
   cursor: pointer;
   text-align: center;
 }
+.upload-zone {
+  transition:
+    border-color var(--ui-motion-fast),
+    box-shadow var(--ui-motion-fast),
+    background-color var(--ui-motion-fast);
+}
+.upload-zone > * {
+  pointer-events: none;
+}
+.upload-zone:not(.is-busy):is(:hover, :focus-within, .is-dragging) {
+  border-color: var(--ui-blue);
+  box-shadow: 0 0 0 3px #88a8d928;
+}
+.upload-zone.is-dragging {
+  background: #e2eef7;
+  border-style: solid;
+}
+.upload-zone.is-busy {
+  cursor: wait;
+}
+.upload-zone svg {
+  color: var(--ui-blue);
+  transition: transform var(--ui-motion-base) var(--ui-ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .upload-zone:not(.is-busy):hover svg {
+    transform: translateY(-3px);
+  }
+  .upload-zone.is-dragging svg {
+    transform: translateY(3px);
+  }
+}
 .upload-zone strong {
   font-size: 14px;
   font-weight: 500;
@@ -848,8 +923,16 @@ function changeVersion(event: Event) {
   line-height: 1.8;
 }
 .upload-zone input {
-  max-width: 100%;
-  font-size: 12px;
+  position: absolute;
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+}
+.upload-file > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .upload-file {
   display: flex;

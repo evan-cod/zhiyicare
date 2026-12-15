@@ -18,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-export function readCookie(name: string): string | null {
+function readCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'))
   return match ? decodeURIComponent(match[1]) : null
 }
@@ -26,7 +26,7 @@ export function readCookie(name: string): string | null {
 let csrfReady: Promise<void> | null = null
 
 /** 首次写入前确保已从服务端取得 CSRF Cookie。 */
-export async function ensureCsrf(): Promise<void> {
+async function ensureCsrf(): Promise<void> {
   if (readCookie('XSRF-TOKEN')) return
   if (!csrfReady) {
     csrfReady = fetch('/api/v1/auth/csrf', { credentials: 'same-origin', cache: 'no-store' })
@@ -46,7 +46,7 @@ export function csrfHeaders(): Record<string, string> {
 }
 
 /** 把非 2xx 响应转换成带业务错误码的 ApiError。 */
-export async function toApiError(response: Response, fallback: string): Promise<ApiError> {
+async function toApiError(response: Response, fallback: string): Promise<ApiError> {
   const payload = await response.json().catch(() => null)
   return new ApiError(
     payload?.error?.code ?? 'UNKNOWN',
@@ -122,7 +122,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 }
 
 /** multipart 上传：与 JSON 请求共用 CSRF 与错误归一化。 */
-export async function upload<T>(path: string, form: FormData): Promise<T> {
+async function upload<T>(path: string, form: FormData): Promise<T> {
   await ensureCsrf()
   let response: Response
   try {

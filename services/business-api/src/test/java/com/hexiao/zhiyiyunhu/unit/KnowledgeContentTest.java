@@ -9,10 +9,12 @@ import com.hexiao.zhiyiyunhu.modules.knowledge.domain.KnowledgeDocument;
 import com.hexiao.zhiyiyunhu.modules.knowledge.domain.KnowledgeVersion;
 import com.hexiao.zhiyiyunhu.modules.knowledge.infrastructure.KnowledgeDocumentMapper;
 import com.hexiao.zhiyiyunhu.modules.knowledge.infrastructure.KnowledgeVersionMapper;
+import com.hexiao.zhiyiyunhu.modules.identity.api.CurrentUserView;
 import com.hexiao.zhiyiyunhu.platform.security.PermissionChecker;
 import com.hexiao.zhiyiyunhu.shared.BusinessException;
 import com.hexiao.zhiyiyunhu.shared.ErrorCode;
 import java.time.Clock;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -66,5 +68,21 @@ class KnowledgeContentTest {
         when(permission.requirePermission("knowledge:read")).thenThrow(BusinessException.forbidden("无权限"));
         assertThatThrownBy(() -> new KnowledgeController(unused, permission).content(2L)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(unused);
+    }
+
+    @Test void genericFileAuthorizationRejectsHistoricalFileForReaderButAllowsManager() {
+        version.setFileId(9L);
+        CurrentUserView reader = new CurrentUserView(3L, "reader", "读者", List.of("SUPERVISOR"), List.of("knowledge:read"));
+        CurrentUserView manager = new CurrentUserView(4L, "manager", "管理者", List.of("ADMIN"), List.of("knowledge:manage"));
+
+        service.requireFileReadable(reader, 1L, 9L);
+        assertThatThrownBy(() -> service.requireFileReadable(reader, 1L, 8L))
+                .isInstanceOf(BusinessException.class);
+        service.requireFileReadable(manager, 1L, 8L);
+
+        doc.setStatus("UNPUBLISHED");
+        assertThatThrownBy(() -> service.requireFileReadable(reader, 1L, 9L))
+                .isInstanceOf(BusinessException.class);
+        service.requireFileReadable(manager, 1L, 8L);
     }
 }

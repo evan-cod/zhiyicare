@@ -1,12 +1,8 @@
 # 运行资源
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
+- `application.yml`：非敏感默认配置与环境变量引用；`ZYHH_FILE_GRANT_SECRET` 默认空，缺失或短于 32 字符时启动失败。
+- `db/migration`：实际 Flyway 迁移 V1–V14。已应用版本不可改写，只能新增。
+- `mapper`：MyBatis XML 查询。
+- `logback-spring.xml`：日志格式与级别。
 
-| 计划文件 | 职责 |
-|---|---|
-| `application.yml` | 非敏感默认配置 |
-| `application-local.yml` | 本地配置与环境变量引用 |
-| `application-prod.yml` | 生产配置与安全默认 |
-| `logback-spring.xml` | 结构化日志与脱敏 |
-
-不创建带真实凭据的配置；不在本目录维护第二套迁移。
+不在本目录提交真实凭据、生产日志或老人数据，也不维护第二套迁移。Compose 的密钥注入见 `deploy/env/.env.example`。

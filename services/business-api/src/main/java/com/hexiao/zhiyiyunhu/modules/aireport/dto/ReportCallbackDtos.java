@@ -1,5 +1,6 @@
 package com.hexiao.zhiyiyunhu.modules.aireport.dto;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
@@ -24,7 +25,10 @@ public final class ReportCallbackDtos {
                                    String summary,
                                    List<AbnormalItem> abnormalItems,
                                    List<String> needsInput,
-                                   String resultDigest) {
+                                   String resultDigest,
+                                   List<JsonNode> warnings,
+                                   List<JsonNode> sourceReferences,
+                                   JsonNode modelMetadata) {
     }
 
     public record AbnormalItem(@NotBlank String name, String rawValue, String unit,

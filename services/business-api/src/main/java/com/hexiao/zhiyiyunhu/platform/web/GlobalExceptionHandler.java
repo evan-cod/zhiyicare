@@ -56,7 +56,7 @@ public class GlobalExceptionHandler {
             org.springframework.dao.DataAccessResourceFailureException.class})
     public ResponseEntity<Map<String, Object>> handleRedisDown(Exception ex) {
         log.warn("会话或缓存依赖不可用 requestId={} type={}", RequestId.current(), ex.getClass().getSimpleName());
-        return build(ErrorCode.SERVICE_UNAVAILABLE, "会话服务暂不可用，请稍后重试", null);
+        return build(ErrorCode.SERVICE_UNAVAILABLE, "依赖服务暂不可用，请稍后重试", null);
     }
 
     @ExceptionHandler(Exception.class)
@@ -76,6 +76,12 @@ public class GlobalExceptionHandler {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("error", error);
         body.put("requestId", RequestId.current());
-        return ResponseEntity.status(code.httpStatus()).body(body);
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(code.httpStatus());
+        if (code == ErrorCode.RATE_LIMITED && details != null
+                && details.get("retryAfterSeconds") instanceof Number seconds
+                && seconds.longValue() > 0) {
+            response.header("Retry-After", String.valueOf(seconds.longValue()));
+        }
+        return response.body(body);
     }
 }

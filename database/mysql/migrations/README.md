@@ -13,3 +13,7 @@
 7. V007__knowledge_documents.sql：知识文档、版本和发布指针。
 
 验收：全新数据库能顺序迁移；升级已有版本不丢数据；重复部署不重复建表；外键/索引与逻辑模型一致。逻辑关联如不采用数据库外键，须记录理由并提供完整性检查。
+
+Java Flyway 迁移 `V15__care_workbench.sql` 在 `care_task` 增加按到期时间和责任人查询的索引，撤销护理主管角色的 `care-task:execute` 授权。原有任务、执行记录与历史迁移保留。
+
+Java Flyway `V16__resident_open_task_lookup.sql` 为退住前的老人开放任务检查增加 `(resident_id, status, id)` 覆盖索引。既有迁移不改写。

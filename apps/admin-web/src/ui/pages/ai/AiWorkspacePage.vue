@@ -433,7 +433,8 @@ function retry(text: string) {
     box-shadow var(--ui-motion-base) var(--ui-ease-out);
   color: var(--ui-ink);
 }
-.ai-suggestions button:hover {
+.ai-suggestions button:is(:hover, :focus-visible) {
+  box-shadow: 0 10px 26px #36536b12;
   transform: translateY(-4px);
   background: #ffffffa8;
 }
@@ -529,6 +530,7 @@ function retry(text: string) {
   margin: 6px 0;
   transition: background var(--ui-motion-fast) var(--ui-ease-out);
 }
+.history-item:focus-within,
 .history-item:hover,
 .history-item.selected {
   background: #edf4fa;
@@ -554,6 +556,13 @@ function retry(text: string) {
 .history-select span {
   font-size: 12px;
   color: var(--ui-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-suggestions button:is(:hover, :active, :focus-visible),
+  .ai-suggestions button:hover .suggestion-arrow,
+  .ai-actions button:active {
+    transform: none;
+  }
 }
 @media (max-width: 900px) {
   .ai-workspace {

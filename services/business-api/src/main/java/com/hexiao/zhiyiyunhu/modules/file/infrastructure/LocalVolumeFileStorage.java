@@ -84,11 +84,6 @@ public class LocalVolumeFileStorage implements PrivateFileStorage {
         }
     }
 
-    @Override
-    public Path root() {
-        return root;
-    }
-
     /** 解析后必须仍在根目录内，否则视为非法键。 */
     private Path resolve(String key) {
         Path path = root.resolve(key).normalize();

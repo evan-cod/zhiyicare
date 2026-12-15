@@ -1,7 +1,7 @@
 import { http } from '@/shared/api/http'
 import type { PageResult } from '@/shared/types'
 
-export interface CaregiverAssignment {
+interface CaregiverAssignment {
   caregiverId: number
   caregiverName: string
   startDate: string

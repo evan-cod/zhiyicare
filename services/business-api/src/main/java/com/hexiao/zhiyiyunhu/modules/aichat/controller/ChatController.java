@@ -6,8 +6,10 @@ import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.AssistantProfile;
 import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.ConversationView;
 import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.CreateConversationRequest;
 import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.MessageView;
+import com.hexiao.zhiyiyunhu.modules.aichat.dto.ChatDtos.RequestStatusView;
 import com.hexiao.zhiyiyunhu.modules.identity.api.CurrentUserView;
 import com.hexiao.zhiyiyunhu.platform.ai.AiStreamProxy;
+import com.hexiao.zhiyiyunhu.platform.redis.RateLimiter;
 import com.hexiao.zhiyiyunhu.platform.security.PermissionChecker;
 import com.hexiao.zhiyiyunhu.shared.ApiResponse;
 import jakarta.validation.Valid;
@@ -29,11 +31,14 @@ public class ChatController {
     private final ChatService chatService;
     private final AiStreamProxy proxy;
     private final PermissionChecker permissions;
+    private final RateLimiter rateLimiter;
 
-    public ChatController(ChatService chatService, AiStreamProxy proxy, PermissionChecker permissions) {
+    public ChatController(ChatService chatService, AiStreamProxy proxy, PermissionChecker permissions,
+                          RateLimiter rateLimiter) {
         this.chatService = chatService;
         this.proxy = proxy;
         this.permissions = permissions;
+        this.rateLimiter = rateLimiter;
     }
 
     @GetMapping
@@ -61,6 +66,13 @@ public class ChatController {
         return ApiResponse.of(chatService.messages(id, user));
     }
 
+    @GetMapping("/{id}/requests/{clientRequestId}")
+    public ApiResponse<RequestStatusView> requestStatus(@PathVariable Long id,
+                                                        @PathVariable String clientRequestId) {
+        CurrentUserView user = permissions.requirePermission("ai:chat");
+        return ApiResponse.of(chatService.requestStatus(id, clientRequestId, user));
+    }
+
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         CurrentUserView user = permissions.requirePermission("ai:chat");
@@ -75,7 +87,8 @@ public class ChatController {
     @PostMapping("/{id}/messages/stream")
     public SseEmitter stream(@PathVariable Long id, @Valid @RequestBody AskRequest request) {
         CurrentUserView user = permissions.requirePermission("ai:chat");
-        chatService.externalId(id, user); // 归属校验
+        chatService.prepareStream(id, request.clientRequestId(), user); // ACTIVE、归属、幂等补建与重试预检
+        rateLimiter.checkAiQuestion(user.id(), id, request.clientRequestId());
 
         SseEmitter emitter = new SseEmitter(180_000L);
         Map<String, Object> body = Map.of(

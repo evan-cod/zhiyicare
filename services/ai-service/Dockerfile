@@ -8,7 +8,9 @@ COPY pyproject.toml ./
 RUN pip install --no-cache-dir \
     fastapi==0.115.6 uvicorn[standard]==0.34.0 pydantic==2.10.4 pydantic-settings==2.7.0 \
     httpx==0.28.1 openai==1.59.6 langchain-core==0.3.29 \
-    langgraph==0.2.60 chromadb==0.6.3 pymongo==4.10.1
+    langgraph==0.2.60 chromadb==0.6.3 pymongo==4.10.1 \
+    PyMuPDF==2.2 python-docx==1.2.0 Pillow==13.0.0 \
+    rapidocr==3.10.0 onnxruntime==1.32.0
 
 COPY src ./src
 ENV PYTHONPATH=/app/src

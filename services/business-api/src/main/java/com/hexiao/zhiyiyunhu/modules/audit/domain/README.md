@@ -1,8 +1,3 @@
 # 操作审计：领域模型
 
-当前目录为架构骨架；下列为待实现文件，不代表已有代码。
-
-| 计划文件 | 职责 |
-|---|---|
-| `AuditEvent.java` | 领域对象或查询投影；封装状态和业务不变量 |
-| `AuditRepository.java` | 应用所需的读写端口，独立于 MyBatis/Spring HTTP |
+`AuditEvent.java` 映射追加式 `audit_event` 行，包含 actor/action/objectType/objectId、可空 residentId、result、受控 detail、traceId 和 createdAt。审计只追加，不通过更新历史行伪造新操作，也不联表获取老人姓名或业务正文。

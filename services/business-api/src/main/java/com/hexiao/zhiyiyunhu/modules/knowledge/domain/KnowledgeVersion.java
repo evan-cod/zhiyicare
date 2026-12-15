@@ -19,6 +19,7 @@ public class KnowledgeVersion {
     private Long documentId;
     private Integer versionNo;
     private Long fileId;
+    private String fileSha256;
     private String sourceText;
     private String ingestStatus;
     private String publishStatus;
@@ -41,6 +42,8 @@ public class KnowledgeVersion {
     public void setVersionNo(Integer versionNo) { this.versionNo = versionNo; }
     public Long getFileId() { return fileId; }
     public void setFileId(Long fileId) { this.fileId = fileId; }
+    public String getFileSha256() { return fileSha256; }
+    public void setFileSha256(String fileSha256) { this.fileSha256 = fileSha256; }
     public String getSourceText() { return sourceText; }
     public void setSourceText(String sourceText) { this.sourceText = sourceText; }
     public String getIngestStatus() { return ingestStatus; }

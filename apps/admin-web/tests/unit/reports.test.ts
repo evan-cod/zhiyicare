@@ -7,6 +7,7 @@ vi.mock('@/stores/auth', () => ({
 vi.mock('../../src/features/reports/api/reports', () => ({
   reportsApi: {
     list: vi.fn(),
+    result: vi.fn(),
     get: vi.fn(),
     create: vi.fn(),
     upload: vi.fn(),
@@ -78,6 +79,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
     reviewStatus: 'NOT_READY',
     currentAttempt: 1,
     currentResultVersion: 0,
+    version: 8,
     currentInput: {
       revision: 3,
       status: 'LOCKED',
@@ -384,7 +386,8 @@ describe('净室报告审核版本与候选人', () => {
     expect(reportsApi.review).toHaveBeenCalledWith(7, 'CONFIRMED', undefined, {
       revision: 3,
       attempt: 2,
-      resultVersion: 5
+      resultVersion: 5,
+      version: 8
     })
   })
 
@@ -410,7 +413,8 @@ describe('净室报告审核版本与候选人', () => {
     expect(reportsApi.review).toHaveBeenCalledWith(7, 'NEEDS_MORE_INPUT', '请补充糖化血红蛋白原报告', {
       revision: 3,
       attempt: 1,
-      resultVersion: 0
+      resultVersion: 0,
+      version: 8
     })
   })
 
@@ -496,4 +500,37 @@ describe('净室报告审核版本与候选人', () => {
     expect(view.host.textContent).toContain('测试老人（R-009）')
     expect(create.disabled).toBe(false)
   })
+})
+
+describe('报告依据只展示当前版本', () => {
+  const evidence = {
+    reportId: 7,
+    inputRevision: 3,
+    attempt: 1,
+    resultVersion: 5,
+    version: 8,
+    abnormalItems: [{ name: '合成指标', rawValue: '12', unit: 'U' }],
+    warnings: [{ code: 'CHECK', severity: 'REVIEW_REQUIRED', message: '请复核图片' }],
+    sourceReferences: [{ fileId: '11', status: 'COMPLETE', charCount: 48, method: 'OCR' }],
+    modelMetadata: { model: 'synthetic-model' }
+  }
+  it('展示关注项、来源、告警和模型信息', async () => {
+    vi.mocked(reportsApi.get).mockResolvedValue(makeReport({ executionStatus: 'SUCCEEDED', currentResultVersion: 5 }))
+    vi.mocked(reportsApi.result).mockResolvedValue(evidence)
+    const view = mount(ReportDetailPage, { reportId: 7 })
+    await flush()
+    const text = view.host.querySelector('.evidence')?.textContent
+    for (const value of ['合成指标', '图像识别', '请复核图片', 'synthetic-model']) expect(text).toContain(value)
+  })
+  it.each(['reportId', 'inputRevision', 'attempt', 'resultVersion', 'version'] as const)(
+    '拒绝错位的 %s',
+    async (key) => {
+      vi.mocked(reportsApi.get).mockResolvedValue(makeReport({ executionStatus: 'SUCCEEDED', currentResultVersion: 5 }))
+      vi.mocked(reportsApi.result).mockResolvedValue({ ...evidence, [key]: 88 })
+      const view = mount(ReportDetailPage, { reportId: 7 })
+      await flush()
+      expect(view.host.textContent).toContain('报告版本已变化')
+      expect(view.host.textContent).not.toContain('合成指标')
+    }
+  )
 })
