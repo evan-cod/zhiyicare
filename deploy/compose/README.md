@@ -7,21 +7,18 @@
 `zhiyiyunhu-verify`，使用独立网络与 MySQL/Redis/文件卷，不连接其他项目。
 需要支持 `!override` 的 Compose（本次使用 v5.6.0）。
 
-第一次创建仅本地保存的随机数据库/Redis 密码：
+第一次运行时，请按[首页的本地启动步骤](../../README.md#本地启动)生成 `.local/docker-verify.env` 并启动四个业务服务。这一步不调用外部模型。已有环境请保留原有口令，只补缺失项。
+
+| 配置项 | 用途 |
+| --- | --- |
+| `MYSQL_ROOT_PASSWORD`、`REDIS_PASSWORD` | 业务数据库和 Redis 的口令 |
+| `MONGO_INITDB_ROOT_PASSWORD` | MongoDB 的初始化口令。Compose 在选择服务前会检查该值，即使只启用四个业务服务也需填写 |
+| `ZYAI_SERVICE_TOKEN` | Java 与 Python 共用的内部服务令牌 |
+| `ZYHH_FILE_GRANT_SECRET` | 独立的文件授权签名密钥，至少 32 个字符，不与服务令牌复用 |
+
+仅在独立的本地演示库上运行以下命令。`seed` 会经 API 写入合成档案、入住、转床、护理计划和任务，完成或取消任务并办理退住。它还会写入本机验证状态，便于重建后用 `check` 核对。
 
 ```bash
-python3 - <<'PY'
-from pathlib import Path
-import os, secrets
-p = Path('.local/docker-verify.env')
-p.parent.mkdir(exist_ok=True)
-if not p.exists():
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, 'w') as f:
-        f.write('MYSQL_ROOT_PASSWORD=' + secrets.token_hex(24) + '\n')
-        f.write('REDIS_PASSWORD=' + secrets.token_hex(24) + '\n')
-PY
-bash tools/ops/docker-verify.sh up -d --build --wait --wait-timeout 180
 python3 tools/ops/verify-docker.py seed
 ```
 
@@ -39,10 +36,10 @@ python3 tools/ops/verify-docker.py check
 
 验证栈默认只启动 mysql、redis、business-api、web 四个业务服务。
 `ai-service` 与 `mongodb` 归在 `ai` profile 下，因为 AI 服务需要真实模型密钥；
-启用时显式指定 profile，并传入密钥：
+将真实的 `ZYAI_LLM_API_KEY` 填入本地环境文件，按需填写 `ZYAI_EMBEDDING_API_KEY`，再启动六个服务。
 
 ```bash
-ZYAI_LLM_API_KEY=sk-... bash tools/ops/docker-verify.sh --profile ai up -d
+bash tools/ops/docker-verify.sh --profile ai up -d --build --wait --wait-timeout 180
 ```
 
 脚本在密钥缺失时补占位值，只为让 Compose 插值通过；占位值只在 shell 与
@@ -68,8 +65,8 @@ Java 在容器内通过 `http://ai-service:8001` 访问 AI 服务。
 
 ```bash
 cd deploy/compose
-cp ../env/.env.example .env
-# 编辑 .env，替换口令，填入 ZYAI_LLM_API_KEY
+cp -n ../env/.env.example .env
+# 编辑 .env，替换三个数据库口令、内部令牌、文件授权密钥和模型密钥
 docker compose up -d --build
 curl http://127.0.0.1:8080/health
 ```
@@ -86,12 +83,12 @@ MongoDB 认证配置：在所用的本地环境文件中填写 `MONGO_INITDB_ROO
 初始化变量只为全新数据卷创建账号；已有数据卷应先通过 MongoDB 创建用户或修改密码，
 再同步环境文件并重建 MongoDB、AI 容器，不能只修改环境文件。
 
-`mysql-data`、`redis-data`、`app-files` 三个具名卷分别保存数据库、会话与缓存、业务文件。
+`mysql-data`、`redis-data`、`app-files` 分别保存业务数据库、会话与缓存、私有业务文件。`mongo-data` 保存会话和 AI 作业，`chroma-data` 保存知识向量。
 `docker compose down`（不带 `-v`）重建容器后数据保留；`down -v` 会清空数据。
 
 ## 生产注意事项
 
-- 必须替换 `.env` 中的口令，并删除或改写演示账号密码；`ZYAI_LLM_API_KEY` 为必填项。
+- 替换默认口令、内部令牌与签名密钥。用 `ZYHH_SEED_ENABLED=false` 禁用演示账号初始化，单独处理已有演示账号。构建前端时将 `VITE_DEMO_ACCOUNTS` 设为 `false` 以隐藏演示入口。
 - 前置 HTTPS 时把 `ZYHH_SESSION_SECURE` 设为 `true`，否则 Cookie 缺少 Secure 标记。
 - 数据库迁移由 Flyway 在 Java 启动时执行；升级只需替换镜像并重启 `business-api`。
 - 仅暴露 `web` 端口，MySQL 与 Redis 不对外发布。

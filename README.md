@@ -1,112 +1,146 @@
-# 智颐云护 · 智能养老机构管理平台
+<h1 align="center"><img src="docs/images/zhiyi-care.png" width="100%" alt="智颐云护 · Zhiyi Care · 养老机构管理与 AI 护理助手"></h1>
 
-服务机构：和孝养老服务有限公司。单机构、单仓库。
-项目已经部署并发布：https://zhiyi-care-preview.app.workbuddy.host/login?redirect=/dashboard?sharecode=MMNIONDMOM
+<p align="center">
+  <a href="https://zhiyi-care-preview.app.workbuddy.host/?sharecode=MMNIONDMOM"><strong>在线体验</strong></a> ·
+  <a href="#工作台实录">界面预览</a> ·
+  <a href="#角色与流程">角色与流程</a> ·
+  <a href="#本地启动">本地启动</a> ·
+  <a href="#技术架构">技术架构</a> ·
+  <a href="#验证记录">验证记录</a>
+</p>
+<p align="center">
+  <a href="https://github.com/evan-cod/zhiyicare/actions/workflows/web.yml"><img alt="前端检查" src="https://github.com/evan-cod/zhiyicare/actions/workflows/web.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/evan-cod/zhiyicare/actions/workflows/backend.yml"><img alt="后端检查" src="https://github.com/evan-cod/zhiyicare/actions/workflows/backend.yml/badge.svg?branch=main"></a>
+</p>
 
-**四个部分都已实现可运行**：Java 业务服务（Spring Boot + MyBatis-Plus + Flyway）、
-Python AI 服务（FastAPI + LangGraph + Chroma + MongoDB）、Vue 管理端、Docker Compose 部署。
+**智颐云护（Zhiyi Care）** 是面向单家养老机构的护理管理平台。护理主管可以从床位图办理入住、制定护理计划、分派任务，再从工作台跟进逾期事项和待审报告。护理员在自己的任务清单里记录执行结果，也可以向护理助手查阅操作规范。
 
-> **接手继续开发请先读 [`docs/HANDOFF.md`](docs/HANDOFF.md)**：包含架构决策、模块完成度、
-> 已验证范围、踩过的坑和下一阶段任务清单。
+> **第一次体验**　打开[在线演示](https://zhiyi-care-preview.app.workbuddy.host/?sharecode=MMNIONDMOM)，选择「护理主管」查看全机构安排，再换成「护理员」对照个人任务。演示站使用合成数据，操作不保存，问答离线运行。下方实录来自本地新版，部分功能可能尚未同步到演示站。
 
-## 已实现并验证（业务基线 2026-12-03，前端更新 2026-12-04）
+## 工作台实录
 
-| 能力 | 实现位置 | 验证方式 |
-|---|---|---|
-| 三角色登录、服务端会话、CSRF | `identity` + `platform/security` | 三账号登录、无 CSRF 拒绝 403、登出后 401 |
-| 数据范围隔离 | `resident/application/ResidentAccessService` | 护理员看不到未分配老人；越权返回 404 不泄露存在性 |
-| 老人档案 CRUD 与乐观锁 | `resident` | 版本冲突返回 409 VERSION_CONFLICT |
-| 楼栋—楼层—房间—床位、入住/转床/退住 | `facility` + `admission` | 并发抢同一床只成功一次；退住释放占用 |
-| 护理计划草稿/发布/归档 | `careplan` | 重复发布拒绝；时间段格式校验 |
-| 批量任务生成 + 按老人 Redis 锁 + dedup 唯一 | `caretask` | 5 个并发请求只产生 20 条、无重复 dedup_key |
-| 任务状态流转与执行记录 | `caretask` | 执行/完成/取消/重开/改派/更正，全部追加记录 |
-| 首页统计缓存 | `dashboard` + `platform/redis/ScopedCache` | 按角色分键；提交后失效；Redis 故障返回 503 而非裸 500 |
-| Vue 管理端 | `apps/admin-web` | 2026-12-04 雾蓝全站重建后完成可读性与密度调整；202 项单元测试、路由测试、构建通过；本轮桌面/窄屏范围见 [质量记录](docs/quality/15-frontend-readability-density.md)，三角色重建验收见 [前轮记录](docs/quality/14-frontend-mist-blue-rebuild.md) |
-| 私有文件与授权下载 | `file` | 扩展名白名单、SHA-256、路径穿越防护、按报告归属老人授权 |
-| 报告输入版本与提交 | `aireport` | 提交后锁定，补充资料建新 revision |
-| 回调幂等与乱序防护 | `ReportCallbackService` | 52 项断言通过（见 `docs/quality/04-report-flow.md`） |
-| 审核三态 | `ReportController#review` | 确认/驳回/要求补充，绑定 revision+attempt+resultVersion |
-| 知识库文档维护 | `knowledge` + Python `knowledge_ingest` | 批量上传 Markdown/TXT、网页编辑、索引后自动发布、缺失索引恢复与删除验证 |
-| LangGraph 问答图 | `graphs/chat` | 知识问答有引用、业务查询调白名单工具 |
-| SSE 流式返回 | `AiStreamProxy` + `shared/stream/sse.ts` | accepted/stage/delta/citation/done 全事件 |
-| 报告 AI 分析 | `AiServiceReportSubmission` + Python | 真实分析 → 回调 → 待审核 → 确认 |
+主管可以在七日趋势图中切换任务总量与完成量，点选某一天查看明细，再切换楼栋查看床位使用情况。
 
-## 本地运行
+[![护理主管工作台实录，展示七日趋势、柱线切换和分楼栋入住率](docs/images/workbench.gif)](docs/images/dashboard.png)
 
-```bash
-# 依赖：JDK 17、Node 20+、MySQL 8.0、Redis 7
-# 1. 建库（表结构由 Flyway 自动迁移）
-mysql -uroot -e "CREATE DATABASE zhiyiyunhu CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+[查看完整静态首页](docs/images/dashboard.png) · 下方截图均可点击放大，展示数据均为合成数据。
 
-# 2. 构建前端并放入后端静态目录（同源访问）
-cd apps/admin-web && npm install && npm run build
-rm -rf ../services/business-api/src/main/resources/static
-mkdir -p ../services/business-api/src/main/resources/static
-cp -r dist/. ../services/business-api/src/main/resources/static/
+| [角色登录](docs/images/demo-login.png) | [护理助手](docs/images/assistant.png) |
+| :--- | :--- |
+| [![在线演示的登录页与三种角色入口](docs/images/demo-login.png)](docs/images/demo-login.png) | [![护理助手的知识、档案与任务提问入口](docs/images/assistant.png)](docs/images/assistant.png) |
+| **[三维床位](docs/images/beds.png)** | **[系统概览](docs/images/system.png)** |
+| [![按楼栋和楼层切换的三维房间与床位示意图](docs/images/beds.png)](docs/images/beds.png) | [![管理员可见的启用账号、楼栋、床位与知识统计](docs/images/system.png)](docs/images/system.png) |
 
-# 3. 构建并启动后端
-cd ../services/business-api && mvn -DskipTests package
-java -jar target/zhiyiyunhu-business-api.jar
+## 角色与流程
 
-# 打开 http://127.0.0.1:8080
-```
+| 角色 | 从哪里开始 | 可以做什么 | 权限边界 |
+| --- | --- | --- | --- |
+| 护理主管 | 首页概览 | 查看入住率和逾期任务，管理档案、入住与护理计划，改派任务、审核报告 | 不能代替护理员执行任务 |
+| 护理员 | 我的任务 | 查看当前分配的老人，开始、完成任务并记录结果，查询护理知识 | 不可查看未分配老人的资料，不能发布计划或审核报告 |
+| 管理员 | 系统概览 | 查看资源数量，维护楼栋、房间、床位结构与知识库 | 不显示入住人、老人档案、体检报告或护理问答 |
 
-演示账号（首次启动自动创建，密码见 `SQL` 种子或下表）：
-`supervisor / Super@123456`（护理主管）、`caregiver / Care@123456`（护理员）、`admin / Admin@123456`（管理员）。
+### 从入住到交班
 
-Docker Compose 方式见 `deploy/compose/README.md`。
+1. **安排床位**　主管建档后，在平面图或 3D 空间中定位楼层、房间和空床，办理入住或转床。三维布局用于示意，床位状态来自业务接口。
+2. **分派与执行**　主管发布计划，按日期批量生成任务。护理员在「我的任务」填写结果，主管可跨日查找逾期事项。任务改派、更正和退住等操作按权限留有记录。
+3. **核对退住条件**　如果仍有生效中的护理计划或未处理的任务，系统会阻止退住。主管先归档计划，再核对任务是否已完成或取消。
 
-2026-12-03 本机 Docker ARM64 隔离部署已验证：四服务健康、基础业务接口闭环、
-保留数据卷重建后档案与任务仍在。验证环境入口 `http://127.0.0.1:18080`，
-范围与未覆盖项见 `docs/quality/04-docker-verification.md`；本次未复跑浏览器 E2E。
+### AI 回答和报告如何核对
 
-## 配置项
+| 使用场景 | 系统处理方式 | 人员如何核对 |
+| --- | --- | --- |
+| 护理知识问答 | 从已发布的 PDF、DOCX、Markdown 和 TXT 文档检索片段，区分文档依据与通用知识 | 展开回答中的引用，查看文档版本、章节与原文。检索失败和没有匹配内容会分别提示 |
+| 业务查询 | 由 Java 按当前账号的授权范围查询，Python 负责问答编排，浏览器逐段接收回复 | 查询失败时不猜测业务事实。断线后可查询最终结果，避免重复调用模型 |
+| 体检报告 | 优先读取 PDF 文本，扫描页和图片走本地 OCR。处理结果关联输入修订、分析次数、结果版本和附件来源 | 主管对照原始材料，选择确认、驳回或要求补充。审核结果不会自动修改护理计划 |
 
-| 环境变量 | 默认 | 说明 |
-|---|---|---|
-| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | 127.0.0.1 / 3306 / zhiyiyunhu / root / 空 | MySQL 连接 |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | 127.0.0.1 / 6379 / 空 | 会话与缓存 |
-| `ZYHH_SEED_ENABLED` | true | 首次启动创建角色与演示账号；生产应关闭 |
-| `ZYHH_SESSION_SECURE` | false | HTTPS 部署必须设为 true |
+AI 输出仅供人工复核，不用于自动诊断、开具医嘱或替代专业判断。
 
-## 目录
+## 本地启动
 
-`apps/admin-web` 前端、`services/business-api` Java 服务、`services/ai-service` AI 服务、
-`contracts` 接口契约、`database` 数据设计、`deploy` 部署、`docs` 设计与验收文档、`tests` 跨服务测试。
-
-## AI 服务
-
-`services/ai-service`：FastAPI + LangGraph + Chroma + MongoDB，调用 OpenAI 兼容端点
-（当前为阿里云百炼 qwen4-max / text-embedding-v4）。
+**先体验护理业务**。准备 Git、Python 3 和支持 `!override` 的 Docker Compose。以下命令适用于 macOS 或 Linux，首次运行会为本地环境生成独立随机值，不覆盖已有配置。默认只启动 Web、Java、MySQL 和 Redis，无需模型密钥。
 
 ```bash
-cd services/ai-service
-pip install -e .          # 或按 pyproject.toml 安装
-export ZYAI_LLM_API_KEY=...
-export ZYAI_EMBEDDING_API_KEY=...
-PYTHONPATH=src python3 -m uvicorn zhiyi_ai.main:app --port 8001
+git clone https://github.com/evan-cod/zhiyicare.git
+cd zhiyicare
+python3 - <<'PY'
+from pathlib import Path
+import os, secrets
+
+path = Path('.local/docker-verify.env')
+path.parent.mkdir(exist_ok=True)
+if not path.exists():
+    keys = ('MYSQL_ROOT_PASSWORD', 'REDIS_PASSWORD', 'MONGO_INITDB_ROOT_PASSWORD',
+            'ZYAI_SERVICE_TOKEN', 'ZYHH_FILE_GRANT_SECRET')
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
+        for key in keys:
+            f.write(f'{key}={secrets.token_hex(32)}\n')
+PY
+bash tools/ops/docker-verify.sh up -d --build --wait --wait-timeout 180
 ```
 
-Java 侧通过 `ZYHH_AI_BASE_URL` 指向该服务。
+打开 [本地工作台](http://127.0.0.1:18080)，点击演示角色卡填入账号，再点「进入工作台」。首次启动会创建演示账号，空库没有截图中的照护记录。仅在独立的本地演示库中，可用 `python3 tools/ops/verify-docker.py seed` 创建一组合成验收数据。
 
-## 还未实现
+<details>
+<summary><strong>启用 AI、检查服务和停止环境</strong></summary>
 
-真实 OCR（PDF/图片只登记不解析，明确返回 NEEDS_INPUT 而非编造）、
-SSE 断线后的结果恢复查询接口、知识文档的 PDF/Word 解析、多轮历史摘要压缩。
+在 `.local/docker-verify.env` 中填写 `ZYAI_LLM_API_KEY`。嵌入模型默认复用该密钥，使用不同凭据时另设 `ZYAI_EMBEDDING_API_KEY`。已有旧环境需先按[部署说明](deploy/compose/README.md)检查必填变量，并保留原数据库口令。
 
-### 护理助手回答方式（2026-12-03 更新）
+```bash
+bash tools/ops/docker-verify.sh --profile ai up -d --build --wait --wait-timeout 180
+bash tools/ops/docker-verify.sh --profile ai ps
+```
 
-先检索已发布文档，结合模型通用知识回答；无相关文档时提供通用护理知识。
-引用文档的内容标注编号，页面可查看标题、版本、章节与原文片段，通用知识明确区分。
-机构业务数据仍必须走 Java 授权查询，不由模型补造。来源标记和检索降级提示随历史保存。
+启用后会增加 FastAPI 和 MongoDB。模型和嵌入服务可能产生费用，请仅使用合成或脱敏材料。结束体验时运行 `bash tools/ops/docker-verify.sh --profile ai stop`，保留本地数据卷。
 
-### 护理知识库维护（2026-12-04）
+普通 Compose 使用独立的 `deploy/compose/.env`，默认端口为 `8080`。两种启动方式的配置文件不会自动同步。请勿把演示账号和默认配置直接用于公网服务。
 
-管理员或护理主管登录后进入「知识库」。用「上传文档」多选 UTF-8 的 Markdown/TXT，也可粘贴正文。
-打开文档后用「编辑正文」保存新版本。索引成功后自动发布，失败可在「版本管理」中查看并重试。
-AI 服务启动后补齐缺失索引、继续未完成的任务，并清理已删除或退役版本的向量。
-在「版本管理」中可以删除单份文档及其所有版本。
+</details>
 
-### 代码与遗留数据清理（2026-12-04）
+## 技术架构
 
-移除已退出调用链的前端辅助逻辑、Java 死代码、未使用依赖和 Python 空包占位；现用页面、CSS、动画和 3D 源码未改。演示数据入口增加已有档案保护，避免重复追加明细。清理范围、实际测试结果及保留的数据见 [清理验收记录](docs/quality/21-unused-code-cleanup.md)。
+浏览器统一请求同源的 `/api/v1`。Java 校验会话、角色和老人数据范围，负责 MySQL 业务写入，并代理 AI 流式响应。Python 需要查询业务数据时，调用 Java 提供的授权接口。
+
+```mermaid
+flowchart LR
+    Web["Vue 3 管理端"] --> Nginx["Nginx"]
+    Nginx --> Java["Spring Boot 业务服务"]
+    Java --> SQL[(MySQL)]
+    Java --> Redis[(Redis)]
+    Java <-->|问答与报告| AI["FastAPI · LangGraph"]
+    AI --> Mongo[(MongoDB)]
+    AI --> Vector[(Chroma)]
+    AI --> Model["对话与嵌入模型"]
+```
+
+| 从这里读代码 | 重点机制 |
+| --- | --- |
+| [管理端](apps/admin-web/) · [界面组件](apps/admin-web/src/ui/) | Vue 3、TypeScript、Pinia 与 Three.js。角色导航、交互图表、三维床位、流式消息和引用展示 |
+| [Java 业务服务](services/business-api/) · [数据库迁移](services/business-api/src/main/resources/db/migration/) | Spring Boot、MyBatis-Plus 与 Flyway。批量派任务时按老人加锁并用唯一键去重，报告提交与投递记录在同一事务写入 |
+| [Python AI 服务](services/ai-service/) · [问答编排](services/ai-service/src/zhiyi_ai/graphs/chat/) | FastAPI 和 LangGraph 组织知识检索与业务查询。MongoDB 保存会话和后台作业，Chroma 保存知识向量 |
+| [公共接口](contracts/public/) · [内部接口](contracts/internal/) · [流式事件](contracts/events/) | 前端与 Java 的请求约定、跨服务文件授权、回答增量、引用及结束事件 |
+
+## 验证记录
+
+<details>
+<summary><strong>已实现并验证</strong> · 2026-12-15 本地复验与测试入口</summary>
+
+| 模块 | 复验结果 | 对应测试 |
+| --- | --- | --- |
+| Vue 管理端 | 26 个文件共 255 项测试，独立路由测试 1 项，格式、静态检查、类型检查与生产构建均通过 | [页面与交互测试](apps/admin-web/tests/unit/) |
+| Java 业务服务 | JDK 17 下 133 项单元测试通过，JAR 打包成功 | [权限、状态流转与报告核对](services/business-api/src/test/java/com/hexiao/zhiyiyunhu/unit/) |
+| Python AI 服务 | 125 项单元测试通过，另有 28 个子测试通过，未调用外部模型 | [解析、来源与恢复](services/ai-service/tests/unit/) |
+| 运维与部署 | 4 项演示数据工具测试通过。以临时配置校验默认四服务和启用 AI 后的六服务组合 | [运维工具](tools/ops/) · [Compose 配置](deploy/compose/) |
+
+本次复验未重建运行中的服务。前端构建仍提示按需加载的 Three.js 分包大于 500 kB。各次验收的代码范围不同，测试数量以对应记录为准。
+
+</details>
+
+| 记录 | 验证了什么 |
+| --- | --- |
+| [前端交互与图表](docs/quality/25-interactions.md) | 三种角色的桌面与窄屏页面、图表联动、键盘操作和减少动态效果 |
+| [工作台与权限](docs/quality/24-workbench.md) | V16 数据库迁移、跨日任务、退住限制、角色统计与操作记录范围 |
+| [后端可靠性](docs/quality/23-backend-reliability.md) | 合成文档解析、报告回调、任务恢复，以及 MySQL、Redis 和 MongoDB 集成测试 |
+
+[查看自动检查](https://github.com/evan-cod/zhiyicare/actions) · [部署与持久化](deploy/compose/README.md) · [开发交接](docs/HANDOFF.md) · [设计决策](docs/03-decisions.md)
+
+上述验收使用本地或隔离环境。合成样例不能证明真实报告的识别准确率、模型回答质量或生产环境可靠性。入住评估表单和周期任务自动派发仍待完善。
