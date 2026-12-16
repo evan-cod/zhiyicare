@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="469" viewBox="0 0 960 469" role="img" aria-labelledby="title description">
+<title id="title">体检报告从提交到人工复核</title><desc id="description">Java 先记录报告与待投递任务。Python 解析原件、在信息足够时分析，并回传来源。Java 过滤过期结果和核对附件，主管决定是否确认。</desc>
+<style>
+  svg{--bg:#f4f8fd;--paper:#ffffff;--ink:#142f4d;--muted:#425d78;--line:#ceddeb;--wire:#577797;--blue:#1f63ae;--bluet:#e4efff;--blueb:#a8c9ef;--teal:#097564;--tealt:#dcf5ef;--tealb:#98dace;--purple:#6646b2;--purplet:#efeaff;--purpleb:#c7b8f1;--gold:#915219;--goldt:#fff0d9;--goldb:#e4bb7c;--dot:#c8dbed}
+  @media (prefers-color-scheme:dark){svg{--bg:#101b2a;--paper:#18283b;--ink:#f1f6fd;--muted:#c3d2e4;--line:#354e68;--wire:#91b2d6;--blue:#8ac2ff;--bluet:#1c395d;--blueb:#406b95;--teal:#68dfc8;--tealt:#113d3c;--tealb:#256a61;--purple:#c0a9ff;--purplet:#342b54;--purpleb:#68549c;--gold:#ffca8f;--goldt:#442f21;--goldb:#906c4d;--dot:#28405c}}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC","WenQuanYi Micro Hei",Arial,sans-serif}
+  .pulse{stroke-dasharray:3 49;animation:travel 3s linear infinite;stroke-linecap:round}
+  @keyframes travel{to{stroke-dashoffset:-104}}
+  @media (prefers-reduced-motion:reduce){.pulse{display:none}}
+</style>
+<defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="1" fill="var(--dot)"/></pattern></defs>
+<rect x="1" y="1" width="958" height="467" rx="21" fill="var(--bg)" stroke="var(--line)" stroke-width="1.4"/>
+<rect x="2" y="2" width="956" height="465" rx="20" fill="url(#dots)" opacity=".66"/>
+<rect x="24" y="23" width="260" height="56" rx="13" fill="var(--bluet)" stroke="var(--blueb)" stroke-width="1.2"/>
+<g transform="translate(46.5 37.5) scale(1.1250)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3.5 5.5v6c0 4.8 3.4 8.4 8.5 10.5 5.1-2.1 8.5-5.7 8.5-10.5v-6Z"/><path d="m8.1 11.7 2.7 2.7 5.4-5.4"/></g>
+<text x="88" y="58" text-anchor="start" font-weight="700" font-size="21" fill="var(--blue)">Java 业务服务</text>
+<path d="M154 79V422" stroke="var(--blueb)" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="350" y="23" width="260" height="56" rx="13" fill="var(--purplet)" stroke="var(--purpleb)" stroke-width="1.2"/>
+<g transform="translate(372.5 37.5) scale(1.1250)" fill="none" stroke="var(--purple)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.5"/><circle cx="5" cy="4" r="2.2"/><circle cx="19" cy="4" r="2.2"/><circle cx="5" cy="20" r="2.2"/><circle cx="19" cy="20" r="2.2"/><path d="m6.6 5.7 3.1 3.6m7.7-3.6-3.1 3.6M6.6 18.3l3.1-3.6m7.7 3.6-3.1-3.6"/></g>
+<text x="414" y="58" text-anchor="start" font-weight="700" font-size="21" fill="var(--purple)">Python AI 服务</text>
+<path d="M480 79V422" stroke="var(--purpleb)" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="676" y="23" width="260" height="56" rx="13" fill="var(--tealt)" stroke="var(--tealb)" stroke-width="1.2"/>
+<g transform="translate(698.5 37.5) scale(1.1250)" fill="none" stroke="var(--teal)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 4 1.6m1 3.4 2 2 5-6"/></g>
+<text x="740" y="58" text-anchor="start" font-weight="700" font-size="21" fill="var(--teal)">护理主管</text>
+<path d="M806 79V422" stroke="var(--tealb)" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="24" y="103" width="260" height="84" rx="13" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.5"/>
+<circle cx="50" cy="129" r="13" fill="var(--bluet)"/>
+<text x="50" y="135" text-anchor="middle" font-weight="750" font-size="16" fill="var(--blue)">1</text>
+<text x="73" y="136" text-anchor="start" font-weight="700" font-size="19.5" fill="var(--ink)">提交报告</text>
+<text x="42" y="167" text-anchor="start" font-weight="500" font-size="17.3" fill="var(--muted)">同时写入待投递记录</text>
+<rect x="350" y="103" width="260" height="84" rx="13" fill="var(--paper)" stroke="var(--purpleb)" stroke-width="1.5"/>
+<circle cx="376" cy="129" r="13" fill="var(--purplet)"/>
+<text x="376" y="135" text-anchor="middle" font-weight="750" font-size="16" fill="var(--purple)">2</text>
+<text x="399" y="136" text-anchor="start" font-weight="700" font-size="19.5" fill="var(--ink)">解析与分析</text>
+<text x="368" y="167" text-anchor="start" font-weight="500" font-size="17.3" fill="var(--muted)">按版本取件，按需做 OCR</text>
+<path d="M284 145h56" stroke="var(--blue)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="pulse" d="M284 145h56" stroke="var(--blue)" fill="none" stroke-width="5"/>
+<path transform="translate(349 145) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--blue)"/>
+<path d="M480 187v44" stroke="var(--purple)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="pulse" d="M480 187v44" stroke="var(--purple)" fill="none" stroke-width="5"/>
+<path transform="translate(480 239) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--purple)"/>
+<text x="496" y="219" text-anchor="start" font-weight="600" font-size="17.5" fill="var(--purple)">记录结果和依据</text>
+<rect x="350" y="240" width="260" height="84" rx="13" fill="var(--paper)" stroke="var(--purpleb)" stroke-width="1.5"/>
+<circle cx="376" cy="266" r="13" fill="var(--purplet)"/>
+<text x="376" y="272" text-anchor="middle" font-weight="750" font-size="16" fill="var(--purple)">3</text>
+<text x="399" y="273" text-anchor="start" font-weight="700" font-size="19.5" fill="var(--ink)">结果回调</text>
+<text x="368" y="304" text-anchor="start" font-weight="500" font-size="17.3" fill="var(--muted)">暂时失败时自动重试</text>
+<path d="M350 282h-56" stroke="var(--purple)" fill="none" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="pulse" d="M350 282h-56" stroke="var(--purple)" fill="none" stroke-width="5"/>
+<path transform="translate(285 282) rotate(180)" d="M0 0-10-5.3v10.6Z" fill="var(--purple)"/>
+<rect x="24" y="240" width="260" height="84" rx="13" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.5"/>
+<circle cx="50" cy="266" r="13" fill="var(--bluet)"/>
+<text x="50" y="272" text-anchor="middle" font-weight="750" font-size="16" fill="var(--blue)">4</text>
+<text x="73" y="273" text-anchor="start" font-weight="700" font-size="19.5" fill="var(--ink)">校验当前结果</text>
+<text x="42" y="304" text-anchor="start" font-weight="500" font-size="17.3" fill="var(--muted)">忽略旧版本，核对附件来源</text>
+<path d="M154 324v65q0 12 12 12H666" stroke="var(--teal)" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="pulse" d="M154 324v65q0 12 12 12H666" stroke="var(--teal)" fill="none" stroke-width="5"/>
+<path transform="translate(675 401) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--teal)"/>
+<rect x="300" y="382" width="218" height="38" rx="8" fill="var(--bg)" stroke="var(--bg)" stroke-width="0"/>
+<text x="409" y="408" text-anchor="middle" font-weight="650" font-size="18" fill="var(--teal)">核验通过后进入待审核</text>
+<rect x="676" y="359" width="260" height="84" rx="13" fill="var(--paper)" stroke="var(--tealb)" stroke-width="1.5"/>
+<circle cx="702" cy="385" r="13" fill="var(--tealt)"/>
+<text x="702" y="391" text-anchor="middle" font-weight="750" font-size="16" fill="var(--teal)">5</text>
+<text x="725" y="392" text-anchor="start" font-weight="700" font-size="19.5" fill="var(--ink)">人工审核</text>
+<text x="694" y="423" text-anchor="start" font-weight="500" font-size="17.3" fill="var(--muted)">确认、驳回或要求补充</text>
+<rect x="676" y="111" width="260" height="183" rx="14" fill="var(--goldt)" stroke="var(--goldb)" stroke-width="1.2"/>
+<g transform="translate(692.5 131.5) scale(0.9583)" fill="none" stroke="var(--gold)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 12h8m-8 4h5"/></g>
+<text x="724" y="150" text-anchor="start" font-weight="700" font-size="18.5" fill="var(--gold)">资料无法可靠识别</text>
+<text x="695" y="189" text-anchor="start" font-weight="500" font-size="17.6" fill="var(--ink)">系统提示补充资料，</text>
+<text x="695" y="218" text-anchor="start" font-weight="500" font-size="17.6" fill="var(--ink)">本轮不进入待审核。</text>
+<text x="695" y="264" text-anchor="start" font-weight="700" font-size="17.5" fill="var(--gold)">NEEDS_INPUT</text>
+<path d="M610 145h56" stroke="var(--gold)" fill="none" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(675 145) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--gold)"/>
+</svg>

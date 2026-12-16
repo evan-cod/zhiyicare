@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="481" viewBox="0 0 960 481" role="img" aria-labelledby="title description">
+<title id="title">护理助手如何选择信息来源</title><desc id="description">Java 先核对用户和会话。LangGraph 将护理规范问题路由到文档检索，将当日任务问题交给 Java 查询。混合问题可依次走两条路径，回答由 Java 流式转发。</desc>
+<style>
+  svg{--bg:#f4f8fd;--paper:#ffffff;--ink:#142f4d;--muted:#425d78;--line:#ceddeb;--wire:#577797;--blue:#1f63ae;--bluet:#e4efff;--blueb:#a8c9ef;--teal:#097564;--tealt:#dcf5ef;--tealb:#98dace;--purple:#6646b2;--purplet:#efeaff;--purpleb:#c7b8f1;--gold:#915219;--goldt:#fff0d9;--goldb:#e4bb7c;--dot:#c8dbed}
+  @media (prefers-color-scheme:dark){svg{--bg:#101b2a;--paper:#18283b;--ink:#f1f6fd;--muted:#c3d2e4;--line:#354e68;--wire:#91b2d6;--blue:#8ac2ff;--bluet:#1c395d;--blueb:#406b95;--teal:#68dfc8;--tealt:#113d3c;--tealb:#256a61;--purple:#c0a9ff;--purplet:#342b54;--purpleb:#68549c;--gold:#ffca8f;--goldt:#442f21;--goldb:#906c4d;--dot:#28405c}}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC","WenQuanYi Micro Hei",Arial,sans-serif}
+  .pulse{stroke-dasharray:3 49;animation:travel 3s linear infinite;stroke-linecap:round}
+  @keyframes travel{to{stroke-dashoffset:-104}}
+  @media (prefers-reduced-motion:reduce){.pulse{display:none}}
+</style>
+<defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="1" fill="var(--dot)"/></pattern></defs>
+<rect x="1" y="1" width="958" height="479" rx="21" fill="var(--bg)" stroke="var(--line)" stroke-width="1.4"/>
+<rect x="2" y="2" width="956" height="477" rx="20" fill="url(#dots)" opacity=".66"/>
+<rect x="24" y="21" width="912" height="68" rx="14" fill="var(--paper)" stroke="var(--line)" stroke-width="1.4"/>
+<rect x="41.0" y="34.0" width="42" height="42" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(49.19 42.19) scale(1.0675)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-8l-5 3Z"/><path d="M7 10.5h.1m4.8 0h.1m4.8 0h.1" stroke-width="3"/></g>
+<text x="96" y="62" text-anchor="start" font-weight="700" font-size="21" fill="var(--ink)">收到提问</text>
+<path d="M203 55H258" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(266 55) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<text x="289" y="62" text-anchor="start" font-weight="650" font-size="20" fill="var(--ink)">Java 校验会话和提问权限</text>
+<path d="M549 55H602" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(611 55) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<text x="636" y="62" text-anchor="start" font-weight="650" font-size="20" fill="var(--ink)">LangGraph 识别问题类型</text>
+<path d="M480 89v16M246 120v-6q0-9 9-9h450q9 0 9 9v6" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="480" cy="105" r="3.7" fill="var(--wire)"/>
+<path transform="translate(246 128) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<path transform="translate(714 128) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<rect x="24" y="130" width="444" height="221" rx="16" fill="var(--paper)" stroke="var(--tealb)" stroke-width="1.6"/>
+<rect x="41.0" y="146.0" width="46" height="46" rx="12" fill="var(--tealt)" stroke="var(--tealt)" stroke-width="0"/>
+<g transform="translate(49.97 154.97) scale(1.1692)" fill="none" stroke="var(--teal)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-3-2-6-2.7-10-2v15c4-.7 7-.1 10 2 3-2.1 6-2.7 10-2V4c-4-.7-7 0-10 2Zm0 0v15"/></g>
+<text x="101" y="175" text-anchor="start" font-weight="700" font-size="20" fill="var(--teal)">护理知识</text>
+<text x="46" y="214" text-anchor="start" font-weight="700" font-size="22" fill="var(--ink)">交班记录有哪些要求？</text>
+<circle cx="57" cy="244" r="12" fill="var(--tealt)"/>
+<text x="57" y="249.5" text-anchor="middle" font-weight="750" font-size="15.5" fill="var(--teal)">1</text>
+<text x="81" y="251" text-anchor="start" font-weight="450" font-size="18.5" fill="var(--muted)">向 Java 获取已发布的文档版本</text>
+<circle cx="57" cy="282" r="12" fill="var(--tealt)"/>
+<text x="57" y="287.5" text-anchor="middle" font-weight="750" font-size="15.5" fill="var(--teal)">2</text>
+<text x="81" y="289" text-anchor="start" font-weight="450" font-size="18.5" fill="var(--muted)">将问题转成向量，在 Chroma 检索</text>
+<circle cx="57" cy="320" r="12" fill="var(--tealt)"/>
+<text x="57" y="325.5" text-anchor="middle" font-weight="750" font-size="15.5" fill="var(--teal)">3</text>
+<text x="81" y="327" text-anchor="start" font-weight="450" font-size="18.5" fill="var(--muted)">保留匹配的章节、原文与版本</text>
+<rect x="492" y="130" width="444" height="221" rx="16" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.6"/>
+<rect x="509.0" y="146.0" width="46" height="46" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(517.97 154.97) scale(1.1692)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="18" rx="2"/><rect x="8" y="2" width="8" height="4" rx="1.5" fill="var(--paper)"/><path d="m8 14 2.5 2.5L16 11"/></g>
+<text x="569" y="175" text-anchor="start" font-weight="700" font-size="20" fill="var(--blue)">业务数据</text>
+<text x="514" y="214" text-anchor="start" font-weight="700" font-size="22" fill="var(--ink)">我今天还有几项待执行任务？</text>
+<circle cx="525" cy="244" r="12" fill="var(--bluet)"/>
+<text x="525" y="249.5" text-anchor="middle" font-weight="750" font-size="15.5" fill="var(--blue)">1</text>
+<text x="549" y="251" text-anchor="start" font-weight="450" font-size="18.5" fill="var(--muted)">选择白名单内的今日任务查询工具</text>
+<circle cx="525" cy="282" r="12" fill="var(--bluet)"/>
+<text x="525" y="287.5" text-anchor="middle" font-weight="750" font-size="15.5" fill="var(--blue)">2</text>
+<text x="549" y="289" text-anchor="start" font-weight="450" font-size="18.5" fill="var(--muted)">Java 核对身份和任务查看权限</text>
+<circle cx="525" cy="320" r="12" fill="var(--bluet)"/>
+<text x="525" y="325.5" text-anchor="middle" font-weight="750" font-size="15.5" fill="var(--blue)">3</text>
+<text x="549" y="327" text-anchor="start" font-weight="450" font-size="18.5" fill="var(--muted)">护理员查本人，主管查全机构</text>
+<path d="M246 351v8q0 11 11 11h446q11 0 11-11v-8M480 370v11" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="480" cy="370" r="3.7" fill="var(--wire)"/>
+<path transform="translate(480 389) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<rect x="24" y="390" width="912" height="69" rx="14" fill="var(--paper)" stroke="var(--line)" stroke-width="1.4"/>
+<rect x="41.0" y="403.0" width="42" height="42" rx="12" fill="var(--purplet)" stroke="var(--purplet)" stroke-width="0"/>
+<g transform="translate(49.19 411.19) scale(1.0675)" fill="none" stroke="var(--purple)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h17l-4-4M21 16H4l4 4"/><circle cx="3" cy="8" r="1.2"/><circle cx="21" cy="16" r="1.2"/></g>
+<text x="96" y="431" text-anchor="start" font-weight="700" font-size="20" fill="var(--purple)">SSE 流式返回</text>
+<text x="290" y="431" text-anchor="start" font-weight="550" font-size="19" fill="var(--ink)">逐段显示正文</text>
+<path d="M420 424h54" stroke="var(--purple)" fill="none" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(482 424) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--purple)"/>
+<text x="501" y="431" text-anchor="start" font-weight="550" font-size="19" fill="var(--ink)">按需附上引用</text>
+<path d="M631 424h54" stroke="var(--purple)" fill="none" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(693 424) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--purple)"/>
+<text x="715" y="431" text-anchor="start" font-weight="550" font-size="19" fill="var(--ink)">返回来源和结束状态</text>
+</svg>

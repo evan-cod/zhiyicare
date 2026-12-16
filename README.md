@@ -98,26 +98,61 @@ bash tools/ops/docker-verify.sh --profile ai ps
 
 ## 技术架构
 
-浏览器统一请求同源的 `/api/v1`。Java 校验会话、角色和老人数据范围，负责 MySQL 业务写入，并代理 AI 流式响应。Python 需要查询业务数据时，调用 Java 提供的授权接口。
+智颐云护采用 **Vue 3 管理端、Java 模块化单体和独立的 Python AI 服务**。在完整的 Docker Compose 环境中，只有 Nginx 对外开放端口。浏览器从同源 `/api/v1` 进入，普通业务请求和 AI 提问都先经过 Java 鉴权。
 
-```mermaid
-flowchart LR
-    Web["Vue 3 管理端"] --> Nginx["Nginx"]
-    Nginx --> Java["Spring Boot 业务服务"]
-    Java --> SQL[(MySQL)]
-    Java --> Redis[(Redis)]
-    Java <-->|问答与报告| AI["FastAPI · LangGraph"]
-    AI --> Mongo[(MongoDB)]
-    AI --> Vector[(Chroma)]
-    AI --> Model["对话与嵌入模型"]
-```
+<a href="docs/images/system-architecture.svg">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs/images/system-architecture-mobile.svg">
+    <img src="docs/images/system-architecture.svg" width="100%" alt="系统架构。Vue 通过 Nginx 访问 Spring Boot。Java 管理 MySQL、Redis 和私有文件卷。Python 通过 Java 查询业务数据，使用 MongoDB、Chroma 和外部模型处理问答与报告。">
+  </picture>
+</a>
 
-| 从这里读代码 | 重点机制 |
-| --- | --- |
-| [管理端](apps/admin-web/) · [界面组件](apps/admin-web/src/ui/) | Vue 3、TypeScript、Pinia 与 Three.js。角色导航、交互图表、三维床位、流式消息和引用展示 |
-| [Java 业务服务](services/business-api/) · [数据库迁移](services/business-api/src/main/resources/db/migration/) | Spring Boot、MyBatis-Plus 与 Flyway。批量派任务时按老人加锁并用唯一键去重，报告提交与投递记录在同一事务写入 |
-| [Python AI 服务](services/ai-service/) · [问答编排](services/ai-service/src/zhiyi_ai/graphs/chat/) | FastAPI 和 LangGraph 组织知识检索与业务查询。MongoDB 保存会话和后台作业，Chroma 保存知识向量 |
-| [公共接口](contracts/public/) · [内部接口](contracts/internal/) · [流式事件](contracts/events/) | 前端与 Java 的请求约定、跨服务文件授权、回答增量、引用及结束事件 |
+**蓝色是护理业务，紫色是 AI 处理。** Java 是 MySQL 业务数据的唯一写入方。Python 需要查询今日任务时，会带上当前用户的身份请求 Java。需要读取报告原件时，它会申请绑定附件和版本的短期授权。
+
+[放大总览图](docs/images/system-architecture.svg) · [查看六服务部署配置](deploy/compose/docker-compose.yml) · [查看前端代理规则](apps/admin-web/nginx.conf)
+
+### 护理助手如何找到回答依据？
+
+“交班记录有哪些要求？”需要查阅已发布的机构文档。“我今天还有几项待执行任务？”需要查询当前账号能看到的任务。遇到同时涉及两者的问题，LangGraph 会先检索文档，再查询业务数据。
+
+<a href="docs/images/assistant-routing.svg">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs/images/assistant-routing-mobile.svg">
+    <img src="docs/images/assistant-routing.svg" width="100%" alt="护理知识按已发布文档版本检索，今日任务通过 Java 按账号权限统计。回答经 SSE 分段返回，引用可核对原文。">
+  </picture>
+</a>
+
+- **没有匹配的文档时**，助手可以提供通用知识，不能编造引用。检索服务故障时，页面会单独提示。
+- **查不到授权业务数据时**，助手会说明无法确认，不会用模型估算任务数。流式连接中断后，前端按 `clientRequestId` 查询状态，若请求已完成，就读取保存的回答。
+
+### 体检报告如何进入人工审核？
+
+Java 在同一事务里更新报告状态、写入待投递记录。后台再把任务交给 Python，页面无需等待整个分析过程。Python 先读取 PDF 文本，对扫描页和图片按需在本地执行 OCR，只有来源资料准备好后才调用分析模型。
+
+<a href="docs/images/report-review.svg">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs/images/report-review-mobile.svg">
+    <img src="docs/images/report-review.svg" width="100%" alt="报告提交、解析与分析、结果回调、版本与来源校验、主管人工复核。资料无法可靠识别时提示补充，本轮不进入待审核。">
+  </picture>
+</a>
+
+**分析完成和主管确认是两个独立状态。** Java 会忽略旧版本回调，并核对附件来源与摘要。主管提交审核时，系统再次比对输入修订号、分析次数、结果版本和报告版本，防止把旧页面上的决定应用到新结果。
+
+<details>
+<summary><strong>展开实现细节</strong> · 任务防重、流式回复与报告补偿</summary>
+
+| 场景 | 系统如何处理 | 对照源码 |
+| --- | --- | --- |
+| 同一批护理任务被重复提交 | 先按老人获取 Redis 锁，事务内复核在册状态与计划。MySQL 用老人、护理项目和执行时段生成的唯一键拦截重复任务。 | [生成任务](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/caretask/application/CareTaskService.java) · [唯一约束](services/business-api/src/main/resources/db/migration/V4__care.sql) |
+| 护理员和主管询问同一个任务问题 | Python 只调用白名单工具。Java 重新读取账号和权限，主管查询全机构，护理员按本人负责的任务统计。 | [工具清单](services/ai-service/src/zhiyi_ai/tools/business_tools.py) · [范围过滤](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/caretask/controller/internal/CareTaskToolController.java) |
+| 回答传输中断 | Java 转发 SSE，Nginx 关闭流式缓冲。恢复查询读取已保存的最终消息，不重新发起同一个模型请求。 | [流式代理](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/platform/ai/AiStreamProxy.java) · [前端恢复](apps/admin-web/src/features/ai-workbench/composables/useAiChat.ts) |
+| 报告回调延迟或重复到达 | Python 持久化回调并重试临时错误。Java 可主动查询作业状态，对补回的结果执行同样的版本和来源校验。 | [回调重试](services/ai-service/src/zhiyi_ai/callbacks/java_callbacks.py) · [主动对账](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/aireport/application/ReportReconciliationService.java) · [结果校验](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/aireport/application/ReportCallbackService.java) |
+
+</details>
+
+**源码导航**　[管理端](apps/admin-web/) · [界面组件](apps/admin-web/src/ui/) · [Java 业务服务](services/business-api/) · [数据库迁移](services/business-api/src/main/resources/db/migration/) · [Python AI 服务](services/ai-service/) · [问答编排](services/ai-service/src/zhiyi_ai/graphs/chat/graph.py)
+
+**接口约定**　[公共接口](contracts/public/) · [内部接口](contracts/internal/) · [流式事件](contracts/events/) · [报告结构](contracts/schemas/)
 
 ## 验证记录
 
