@@ -98,55 +98,133 @@ bash tools/ops/docker-verify.sh --profile ai ps
 
 ## 技术架构
 
-智颐云护采用 **Vue 3 管理端、Java 模块化单体和独立的 Python AI 服务**。在完整的 Docker Compose 环境中，只有 Nginx 对外开放端口。浏览器从同源 `/api/v1` 进入，普通业务请求和 AI 提问都先经过 Java 鉴权。
+[入住与任务](#入住与任务) · [护理助手](#护理助手) · [报告审核](#报告审核) · [部署配置](deploy/compose/docker-compose.yml)
+
+浏览器通过 Nginx 访问同源 `/api/v1` 接口。**Java 负责业务权限和 MySQL 写入，Python 负责知识检索、问答与报告分析。** 护理员向助手查询任务时，Python 也要通过 Java 按当前账号的权限取数。
 
 <a href="docs/images/system-architecture.svg">
   <picture>
     <source media="(max-width: 680px)" srcset="docs/images/system-architecture-mobile.svg">
-    <img src="docs/images/system-architecture.svg" width="100%" alt="系统架构。Vue 通过 Nginx 访问 Spring Boot。Java 管理 MySQL、Redis 和私有文件卷。Python 通过 Java 查询业务数据，使用 MongoDB、Chroma 和外部模型处理问答与报告。">
+    <img src="docs/images/system-architecture.svg" width="100%" alt="Vue 经 Nginx 进入 Java 业务服务。Java 管理 MySQL、Redis 和私有原件，Python 使用 MongoDB、Chroma 和外部模型。两个服务之间分别传递分析请求、授权查询和处理结果。">
   </picture>
 </a>
 
-**蓝色是护理业务，紫色是 AI 处理。** Java 是 MySQL 业务数据的唯一写入方。Python 需要查询今日任务时，会带上当前用户的身份请求 Java。需要读取报告原件时，它会申请绑定附件和版本的短期授权。
+<details>
+<summary><strong>角色与数据范围</strong> · 同样 5 条任务操作记录，三种角色各能看到几条？</summary>
 
-[放大总览图](docs/images/system-architecture.svg) · [查看六服务部署配置](deploy/compose/docker-compose.yml) · [查看前端代理规则](apps/admin-web/nginx.conf)
+<a href="docs/images/access-scope.svg">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs/images/access-scope-mobile.svg">
+    <img src="docs/images/access-scope.svg" width="100%" alt="在一次合成数据验收中，护理主管看到这组任务的全部 5 条操作，护理员看到本人执行的 2 条，管理员看到 0 条。">
+  </picture>
+</a>
 
-### 护理助手如何找到回答依据？
+这是[一次合成数据验收](docs/quality/24-workbench.md)的结果。护理员只能查询本人对当前分配老人所做的操作。撤销分配后，这组记录对该护理员也不再可见。管理员仍可查看权限范围内的系统与设施记录。
 
-“交班记录有哪些要求？”需要查阅已发布的机构文档。“我今天还有几项待执行任务？”需要查询当前账号能看到的任务。遇到同时涉及两者的问题，LangGraph 会先检索文档，再查询业务数据。
+工作台先确定数据范围，再读取 Redis 缓存。护理员的缓存键包含日期、账号和当前分配的老人集合摘要。分配一变，旧缓存键就不再匹配。管理员的系统概览走独立查询，只汇总启用账号、楼栋、床位和已发布文档。
+
+[角色权限](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/identity/infrastructure/IdentitySeeder.java) · [有效分配](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/resident/infrastructure/ResidentAssignmentMapper.java) · [看板查询](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/dashboard/application/DashboardService.java) · [审计范围](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/audit/application/AuditService.java)
+
+</details>
+
+### 入住与任务
+
+一位老人从入住到退住，哪些操作能继续，哪些必须先处理冲突？下图按业务顺序列出每一步的处理条件和例外情况。
+
+<a href="docs/images/care-workflow.svg">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs/images/care-workflow-mobile.svg">
+    <img src="docs/images/care-workflow.svg" width="100%" alt="入住或转床检查目标床位，计划发布检查项目和护理分配，批量生成任务时去重，执行结果可以追加更正。仍有生效计划或未完成任务时不能退住。">
+  </picture>
+</a>
+
+<details>
+<summary><strong>重复派单与任务更正</strong> · 主管重复点击生成，护理员填错结果，分别如何处理？</summary>
+
+| 发生了什么 | 系统如何处理 |
+| --- | --- |
+| 两人同时选择同一张空床 | 同一位老人只能占一张床，同一张床也只能有一位在住老人。并发写入发生冲突时，后一次操作提示刷新，已成功的入住关系保留。 |
+| 同一计划连续生成两次 | 先按老人获取 Redis 锁，事务内复核在册状态和护理计划。相同老人、项目和执行时间窗对应同一个 MySQL 唯一键，重复项计入已有任务。 |
+| 任务需要换人或取消 | 主管可将未完成任务改派给当前负责该老人的其他护理员。待执行或执行中的任务可以取消，已取消任务在老人仍在册时可以重开。 |
+| 任务完成后发现记录有误 | 主管追加更正，保留原始执行记录。若两人同时修改任务状态，版本冲突会提示刷新。 |
+| 退住时仍有任务未处理 | 先归档生效计划，再完成或取消剩余任务。通过检查后，在同一事务中释放床位、更新老人状态并写入退住记录。 |
+
+[入住与退住](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/admission/application/AdmissionService.java) · [生成与执行任务](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/caretask/application/CareTaskService.java) · [任务锁](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/platform/redis/ResidentTaskLock.java) · [唯一约束](services/business-api/src/main/resources/db/migration/V4__care.sql)
+
+</details>
+
+### 护理助手
+
+“交班记录有哪些要求？”要查机构文档。“今天有几项待办？”要查授权数据。两者一起问时，LangGraph 先检索规范，再查询任务统计，回答中区分制度依据和业务事实。
 
 <a href="docs/images/assistant-routing.svg">
   <picture>
     <source media="(max-width: 680px)" srcset="docs/images/assistant-routing-mobile.svg">
-    <img src="docs/images/assistant-routing.svg" width="100%" alt="护理知识按已发布文档版本检索，今日任务通过 Java 按账号权限统计。回答经 SSE 分段返回，引用可核对原文。">
+    <img src="docs/images/assistant-routing.svg" width="100%" alt="提问先校验权限、会话和请求标识，再区分知识、业务和混合问题。没有匹配的文档可以提供通用知识，未取得授权数据时不能估算业务数字。">
   </picture>
 </a>
 
-- **没有匹配的文档时**，助手可以提供通用知识，不能编造引用。检索服务故障时，页面会单独提示。
-- **查不到授权业务数据时**，助手会说明无法确认，不会用模型估算任务数。流式连接中断后，前端按 `clientRequestId` 查询状态，若请求已完成，就读取保存的回答。
+[问题分类](services/ai-service/src/zhiyi_ai/graphs/chat/graph.py) · [回答与引用校验](services/ai-service/src/zhiyi_ai/graphs/chat/nodes.py) · [业务工具清单](services/ai-service/src/zhiyi_ai/tools/business_tools.py) · [任务查询范围](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/caretask/controller/internal/CareTaskToolController.java)
 
-### 体检报告如何进入人工审核？
+<details>
+<summary><strong>知识库与引用</strong> · 文档上传后，什么时候能被助手引用？</summary>
 
-Java 在同一事务里更新报告状态、写入待投递记录。后台再把任务交给 Python，页面无需等待整个分析过程。Python 先读取 PDF 文本，对扫描页和图片按需在本地执行 OCR，只有来源资料准备好后才调用分析模型。
+<a href="docs/images/knowledge-index.svg">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs/images/knowledge-index-mobile.svg">
+    <img src="docs/images/knowledge-index.svg" width="100%" alt="在线正文、文本文件、可搜索的 PDF 和 DOCX 按格式解析，经分块和向量化后写入 Chroma。仅当前已发布、索引就绪且有片段的版本可检索。">
+  </picture>
+</a>
+
+**索引就绪和发布是两件事。** Java 保存文档与版本，Python 按章节和段落切分正文，把片段和向量写入 Chroma。启用自动发布时，索引就绪后会切换当前发布版本。已退役的版本退出新问答的检索范围。
+
+若知识库的 PDF 有页面缺少文本层，导入会提示改用可搜索的文件。体检报告有单独的解析流程，扫描页可以进入本地 OCR。两处的文件要求不同。
+
+[版本发布](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/knowledge/application/KnowledgeService.java) · [文档导入与索引恢复](services/ai-service/src/zhiyi_ai/application/knowledge_ingest.py) · [分块规则](services/ai-service/src/zhiyi_ai/parsers/chunker.py) · [向量检索](services/ai-service/src/zhiyi_ai/infrastructure/chroma/store.py)
+
+</details>
+
+<details>
+<summary><strong>流式回复与断线恢复</strong> · 看到一半断网，还能找回完整回答吗？</summary>
+
+<a href="docs/images/stream-recovery.svg">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs/images/stream-recovery-mobile.svg">
+    <img src="docs/images/stream-recovery.svg" width="100%" alt="SSE 依次传递受理、进度、正文、可选引用和结束事件。连接中断后按原请求标识查询，只有已完成并保存的回答可以读回。">
+  </picture>
+</a>
+
+前端按会话和 `clientRequestId` 查询原请求。只有服务端已完成并保存的消息才能从历史中读回。查询不会重新调用模型，也不会逐字回放未保存的片段。请求若已中断，当前页看到的部分正文可能不会保留。
+
+[Nginx 代理](apps/admin-web/nginx.conf) · [Java 流式转发](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/platform/ai/AiStreamProxy.java) · [消息保存](services/ai-service/src/zhiyi_ai/application/chat_service.py) · [前端恢复](apps/admin-web/src/features/ai-workbench/composables/useAiChat.ts)
+
+</details>
+
+### 报告审核
+
+**分析完成后，仍需护理主管审核。** Java 冻结本次输入，在同一事务中登记待投递任务。Python 按版本申请短期文件授权，核对附件摘要，优先读取 PDF 文本，对扫描页和图片按需执行本地 OCR。
 
 <a href="docs/images/report-review.svg">
   <picture>
     <source media="(max-width: 680px)" srcset="docs/images/report-review-mobile.svg">
-    <img src="docs/images/report-review.svg" width="100%" alt="报告提交、解析与分析、结果回调、版本与来源校验、主管人工复核。资料无法可靠识别时提示补充，本轮不进入待审核。">
+    <img src="docs/images/report-review.svg" width="100%" alt="分析阶段区分需要补充资料、成功和失败或取消。只有当前成功结果通过来源校验后才待审。主管可以确认、驳回或说明需补充的内容。">
   </picture>
 </a>
 
-**分析完成和主管确认是两个独立状态。** Java 会忽略旧版本回调，并核对附件来源与摘要。主管提交审核时，系统再次比对输入修订号、分析次数、结果版本和报告版本，防止把旧页面上的决定应用到新结果。
-
 <details>
-<summary><strong>展开实现细节</strong> · 任务防重、流式回复与报告补偿</summary>
+<summary><strong>版本与回调</strong> · 一份报告重试、补件或收到迟到结果时会发生什么？</summary>
 
-| 场景 | 系统如何处理 | 对照源码 |
-| --- | --- | --- |
-| 同一批护理任务被重复提交 | 先按老人获取 Redis 锁，事务内复核在册状态与计划。MySQL 用老人、护理项目和执行时段生成的唯一键拦截重复任务。 | [生成任务](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/caretask/application/CareTaskService.java) · [唯一约束](services/business-api/src/main/resources/db/migration/V4__care.sql) |
-| 护理员和主管询问同一个任务问题 | Python 只调用白名单工具。Java 重新读取账号和权限，主管查询全机构，护理员按本人负责的任务统计。 | [工具清单](services/ai-service/src/zhiyi_ai/tools/business_tools.py) · [范围过滤](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/caretask/controller/internal/CareTaskToolController.java) |
-| 回答传输中断 | Java 转发 SSE，Nginx 关闭流式缓冲。恢复查询读取已保存的最终消息，不重新发起同一个模型请求。 | [流式代理](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/platform/ai/AiStreamProxy.java) · [前端恢复](apps/admin-web/src/features/ai-workbench/composables/useAiChat.ts) |
-| 报告回调延迟或重复到达 | Python 持久化回调并重试临时错误。Java 可主动查询作业状态，对补回的结果执行同样的版本和来源校验。 | [回调重试](services/ai-service/src/zhiyi_ai/callbacks/java_callbacks.py) · [主动对账](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/aireport/application/ReportReconciliationService.java) · [结果校验](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/aireport/application/ReportCallbackService.java) |
+以第 1 版材料的第 1 次分析为例，下列情况分别决定下一步如何操作。
+
+- **执行失败或已取消**　重试沿用第 1 版材料，分析次数变为第 2 次。第 1 次迟到的结果不能覆盖本次分析。
+- **系统提示资料不足**（`NEEDS_INPUT`）　本轮不进入人工审核。补件后创建第 2 版草稿，再提交分析。
+- **主管要求补充**（`NEEDS_MORE_INPUT`）　主管已读过第 1 版结果，必须写明还缺哪些材料。系统保留这次审核记录，补件后提交新修订。
+- **同一结果重复回传**　Java 按事件标识和结果版本去重。迟到的回调不会重置已有的审核结论。
+- **回调暂时未送达**　Python 对临时错误重试，Java 也会主动核对当前作业状态。补回的结果仍要经过版本和来源校验。
+
+主管提交审核决定时，系统同时核对输入修订号、分析次数、结果版本和报告版本。旧页面的审核操作若与当前状态冲突，需要刷新后重新核对。
+
+[提交与复核](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/aireport/application/ReportService.java) · [来源提取](services/ai-service/src/zhiyi_ai/application/report_sources.py) · [回调重试](services/ai-service/src/zhiyi_ai/callbacks/java_callbacks.py) · [主动对账](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/aireport/application/ReportReconciliationService.java) · [结果校验](services/business-api/src/main/java/com/hexiao/zhiyiyunhu/modules/aireport/application/ReportCallbackService.java)
 
 </details>
 

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="541" viewBox="0 0 960 541" role="img" aria-labelledby="title description">
+<title id="title">文档如何成为可引用的知识</title><desc id="description">知识库按文件类型提取正文，分块、生成向量并写入 Chroma。Java 维护发布版本，只有已发布、索引就绪且包含片段的当前版本可供问答。</desc>
+<style>
+  svg{--bg:#f4f8fd;--paper:#ffffff;--ink:#142f4d;--muted:#425d78;--line:#ceddeb;--wire:#577797;--blue:#1f63ae;--bluet:#e4efff;--blueb:#a8c9ef;--teal:#097564;--tealt:#dcf5ef;--tealb:#98dace;--purple:#6646b2;--purplet:#efeaff;--purpleb:#c7b8f1;--gold:#915219;--goldt:#fff0d9;--goldb:#e4bb7c;--dot:#c8dbed}
+  @media (prefers-color-scheme:dark){svg{--bg:#101b2a;--paper:#18283b;--ink:#f1f6fd;--muted:#c3d2e4;--line:#354e68;--wire:#91b2d6;--blue:#8ac2ff;--bluet:#1c395d;--blueb:#406b95;--teal:#68dfc8;--tealt:#113d3c;--tealb:#256a61;--purple:#c0a9ff;--purplet:#342b54;--purpleb:#68549c;--gold:#ffca8f;--goldt:#442f21;--goldb:#906c4d;--dot:#28405c}}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC","WenQuanYi Micro Hei",Arial,sans-serif}
+  .pulse{stroke-dasharray:2 60;animation:travel 3.7s linear infinite;stroke-linecap:round}
+  @keyframes travel{to{stroke-dashoffset:-124}}
+  @media (prefers-reduced-motion:reduce){.pulse{display:none}}
+</style>
+<defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="1" fill="var(--dot)"/></pattern></defs>
+<rect x="1" y="1" width="958" height="539" rx="21" fill="var(--bg)" stroke="var(--line)" stroke-width="1.4"/>
+<rect x="2" y="2" width="956" height="537" rx="20" fill="url(#dots)" opacity=".50"/>
+<rect x="24" y="21" width="292" height="133" rx="15" fill="var(--paper)" stroke="var(--tealb)" stroke-width="1.4"/>
+<rect x="40.0" y="35.0" width="38" height="38" rx="12" fill="var(--tealt)" stroke="var(--tealt)" stroke-width="0"/>
+<g transform="translate(47.41 42.41) scale(0.9658)" fill="none" stroke="var(--teal)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-3-2-6-2.7-10-2v15c4-.7 7-.1 10 2 3-2.1 6-2.7 10-2V4c-4-.7-7 0-10 2Zm0 0v15"/></g>
+<text x="90" y="62" text-anchor="start" font-weight="700" font-size="21" fill="var(--teal)">在线正文与文本</text>
+<circle cx="46" cy="90" r="3.2" fill="var(--teal)"/>
+<text x="61" y="96" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">在线编辑或上传 MD、TXT</text>
+<circle cx="46" cy="122" r="3.2" fill="var(--teal)"/>
+<text x="61" y="128" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">文本文件按 UTF-8 读取</text>
+<rect x="334" y="21" width="292" height="133" rx="15" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.4"/>
+<rect x="350.0" y="35.0" width="38" height="38" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(357.41 42.41) scale(0.9658)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 12h8m-8 4h5"/></g>
+<text x="400" y="62" text-anchor="start" font-weight="700" font-size="21" fill="var(--blue)">可搜索的 PDF</text>
+<circle cx="356" cy="90" r="3.2" fill="var(--blue)"/>
+<text x="371" y="96" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">逐页提取文本并保留页码</text>
+<circle cx="356" cy="122" r="3.2" fill="var(--blue)"/>
+<text x="371" y="128" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">缺少文本层时提示换文件</text>
+<rect x="644" y="21" width="292" height="133" rx="15" fill="var(--paper)" stroke="var(--purpleb)" stroke-width="1.4"/>
+<rect x="660.0" y="35.0" width="38" height="38" rx="12" fill="var(--purplet)" stroke="var(--purplet)" stroke-width="0"/>
+<g transform="translate(667.41 42.41) scale(0.9658)" fill="none" stroke="var(--purple)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></g>
+<text x="710" y="62" text-anchor="start" font-weight="700" font-size="21" fill="var(--purple)">DOCX 文档</text>
+<circle cx="666" cy="90" r="3.2" fill="var(--purple)"/>
+<text x="681" y="96" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">依次提取段落和表格</text>
+<circle cx="666" cy="122" r="3.2" fill="var(--purple)"/>
+<text x="681" y="128" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">同一行的单元格合并成文本</text>
+<path d="M170 173.0 H790" stroke="var(--purple)" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M170 154 V173.0" stroke="var(--purple)" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M480 154 V173.0" stroke="var(--purple)" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M790 154 V173.0" stroke="var(--purple)" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="480" cy="173.0" r="3.4" fill="var(--purple)"/>
+<path d="M480 173.0 L480 187" stroke="var(--purple)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(480 195) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--purple)"/>
+<rect x="24" y="196" width="912" height="82" rx="14" fill="var(--purplet)" stroke="var(--purpleb)" stroke-width="1.4"/>
+<g transform="translate(47.5 223.5) scale(1.1250)" fill="none" stroke="var(--purple)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V6a2 2 0 0 1 2-2h5l3 3h7a2 2 0 0 1 2 2v2M3 20h16l3-9H6Z"/></g>
+<text x="92" y="230" text-anchor="start" font-weight="700" font-size="20" fill="var(--purple)">切分正文</text>
+<text x="92" y="257" text-anchor="start" font-weight="500" font-size="17" fill="var(--ink)">保留章节和片段序号</text>
+<path d="M282 237 L322 237" stroke="var(--purple)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="pulse" d="M282 237 L322 237" stroke="var(--purple)" fill="none" stroke-width="5"/>
+<path transform="translate(330 237) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--purple)"/>
+<g transform="translate(357.5 223.5) scale(1.1250)" fill="none" stroke="var(--purple)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="7" r="2.7"/><circle cx="18.5" cy="5" r="2.4"/><circle cx="17" cy="18" r="3.2"/><circle cx="5" cy="18" r="1.6"/><path d="M7.7 6.6 16 5.4M7 9l7.8 6.8M5 10v6m13.3-8.5-.9 7.2M7 18h6.7"/></g>
+<text x="402" y="230" text-anchor="start" font-weight="700" font-size="20" fill="var(--purple)">生成向量</text>
+<text x="402" y="257" text-anchor="start" font-weight="500" font-size="17" fill="var(--ink)">每个片段对应一个向量</text>
+<path d="M592 237 L632 237" stroke="var(--purple)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="pulse" d="M592 237 L632 237" stroke="var(--purple)" fill="none" stroke-width="5"/>
+<path transform="translate(640 237) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--purple)"/>
+<g transform="translate(667.5 223.5) scale(1.1250)" fill="none" stroke="var(--purple)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8.5" ry="3.5"/><path d="M3.5 5.5v13c0 4.6 17 4.6 17 0v-13M3.5 12c0 4.6 17 4.6 17 0"/></g>
+<text x="712" y="230" text-anchor="start" font-weight="700" font-size="20" fill="var(--purple)">写入 Chroma</text>
+<text x="712" y="257" text-anchor="start" font-weight="500" font-size="17" fill="var(--ink)">回报版本与片段数量</text>
+<path d="M480 278 V296.0 M244 296.0 H716" stroke="var(--purple)" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="480" cy="296.0" r="3.4" fill="var(--purple)"/>
+<path d="M244 296.0 L244 309" stroke="var(--purple)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(244 317) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--purple)"/>
+<path d="M716 296.0 L716 309" stroke="var(--purple)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(716 317) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--purple)"/>
+<rect x="24" y="318" width="440" height="119" rx="13" fill="var(--paper)" stroke="var(--tealb)" stroke-width="1.3"/>
+<g transform="translate(41 336) scale(1.0000)" fill="none" stroke="var(--teal)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3 3 6-6"/></g>
+<text x="76" y="355" text-anchor="start" font-weight="700" font-size="19.4" fill="var(--teal)">索引就绪  ·  READY</text>
+<text x="42" y="386" text-anchor="start" font-weight="500" font-size="17.3" fill="var(--muted)">按设置自动发布，或等待管理员、主管发布。</text>
+<text x="42" y="415" text-anchor="start" font-weight="500" font-size="17.3" fill="var(--muted)">新版发布后，旧版退出后续检索。</text>
+<rect x="496" y="318" width="440" height="119" rx="13" fill="var(--paper)" stroke="var(--goldb)" stroke-width="1.3"/>
+<g transform="translate(513 336) scale(1.0000)" fill="none" stroke="var(--gold)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a8.5 8.5 0 1 1 2 7M4 4v7h7"/></g>
+<text x="548" y="355" text-anchor="start" font-weight="700" font-size="19.4" fill="var(--gold)">导入失败或索引缺失</text>
+<text x="514" y="386" text-anchor="start" font-weight="500" font-size="17.3" fill="var(--muted)">导入失败后可重试，错误版本不参与检索。</text>
+<text x="514" y="415" text-anchor="start" font-weight="500" font-size="17.3" fill="var(--muted)">后台比对版本和片段数，补建缺失索引。</text>
+<rect x="24" y="454" width="912" height="65" rx="13" fill="var(--tealt)" stroke="var(--tealb)" stroke-width="1"/>
+<g transform="translate(44.5 473.5) scale(1.0417)" fill="none" stroke="var(--teal)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16.3 16.3 5 5M7 10.8l2.2 2.1L14 8.1"/></g>
+<text x="84" y="493" text-anchor="start" font-weight="700" font-size="19.6" fill="var(--teal)">检索条件</text>
+<text x="205" y="493" text-anchor="start" font-weight="600" font-size="19" fill="var(--ink)">当前发布版本  +  索引已就绪  +  有可用片段</text>
+<text x="906" y="493" text-anchor="end" font-weight="700" font-size="16.5" fill="var(--teal)">PUBLISHED</text>
+</svg>

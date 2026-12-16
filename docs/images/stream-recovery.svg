@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="487" viewBox="0 0 960 487" role="img" aria-labelledby="title description">
+<title id="title">流式问答与断线恢复</title><desc id="description">同一会话内，前端按原始 clientRequestId 查询请求。已完成可取最终消息，处理中不重复发问，已中断不会重放历史数据块。</desc>
+<style>
+  svg{--bg:#f4f8fd;--paper:#ffffff;--ink:#142f4d;--muted:#425d78;--line:#ceddeb;--wire:#577797;--blue:#1f63ae;--bluet:#e4efff;--blueb:#a8c9ef;--teal:#097564;--tealt:#dcf5ef;--tealb:#98dace;--purple:#6646b2;--purplet:#efeaff;--purpleb:#c7b8f1;--gold:#915219;--goldt:#fff0d9;--goldb:#e4bb7c;--dot:#c8dbed}
+  @media (prefers-color-scheme:dark){svg{--bg:#101b2a;--paper:#18283b;--ink:#f1f6fd;--muted:#c3d2e4;--line:#354e68;--wire:#91b2d6;--blue:#8ac2ff;--bluet:#1c395d;--blueb:#406b95;--teal:#68dfc8;--tealt:#113d3c;--tealb:#256a61;--purple:#c0a9ff;--purplet:#342b54;--purpleb:#68549c;--gold:#ffca8f;--goldt:#442f21;--goldb:#906c4d;--dot:#28405c}}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC","WenQuanYi Micro Hei",Arial,sans-serif}
+  .pulse{stroke-dasharray:2 60;animation:travel 3.7s linear infinite;stroke-linecap:round}
+  @keyframes travel{to{stroke-dashoffset:-124}}
+  @media (prefers-reduced-motion:reduce){.pulse{display:none}}
+</style>
+<defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="1" fill="var(--dot)"/></pattern></defs>
+<rect x="1" y="1" width="958" height="485" rx="21" fill="var(--bg)" stroke="var(--line)" stroke-width="1.4"/>
+<rect x="2" y="2" width="956" height="483" rx="20" fill="url(#dots)" opacity=".50"/>
+<text x="27" y="44" text-anchor="start" font-weight="700" font-size="20.5" fill="var(--purple)">正常接收</text>
+<text x="156" y="44" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">Python 生成正文，Java 转发事件，Nginx 关闭缓冲</text>
+<rect x="24.0" y="65" width="201.0" height="75" rx="13" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.4"/>
+<text x="124.5" y="96" text-anchor="middle" font-weight="700" font-size="20.5" fill="var(--blue)">accepted</text>
+<text x="124.5" y="122" text-anchor="middle" font-weight="500" font-size="17" fill="var(--muted)">已受理请求</text>
+<path d="M226.0 103 L252.0 103" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="pulse" d="M226.0 103 L252.0 103" stroke="var(--wire)" fill="none" stroke-width="5"/>
+<path transform="translate(260.0 103) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<rect x="261.0" y="65" width="201.0" height="75" rx="13" fill="var(--paper)" stroke="var(--purpleb)" stroke-width="1.4"/>
+<text x="361.5" y="96" text-anchor="middle" font-weight="700" font-size="20.5" fill="var(--purple)">stage / delta</text>
+<text x="361.5" y="122" text-anchor="middle" font-weight="500" font-size="17" fill="var(--muted)">进度与正文增量</text>
+<path d="M463.0 103 L489.0 103" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="pulse" d="M463.0 103 L489.0 103" stroke="var(--wire)" fill="none" stroke-width="5"/>
+<path transform="translate(497.0 103) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<rect x="498.0" y="65" width="201.0" height="75" rx="13" fill="var(--paper)" stroke="var(--purpleb)" stroke-width="1.4"/>
+<text x="598.5" y="96" text-anchor="middle" font-weight="700" font-size="20.5" fill="var(--purple)">citation</text>
+<text x="598.5" y="122" text-anchor="middle" font-weight="500" font-size="17" fill="var(--muted)">按需附上已校验引用</text>
+<path d="M700.0 103 L726.0 103" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="pulse" d="M700.0 103 L726.0 103" stroke="var(--wire)" fill="none" stroke-width="5"/>
+<path transform="translate(734.0 103) rotate(0)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<rect x="735.0" y="65" width="201.0" height="75" rx="13" fill="var(--paper)" stroke="var(--tealb)" stroke-width="1.4"/>
+<text x="835.5" y="96" text-anchor="middle" font-weight="700" font-size="20.5" fill="var(--teal)">done</text>
+<text x="835.5" y="122" text-anchor="middle" font-weight="500" font-size="17" fill="var(--muted)">最终消息已保存</text>
+<path d="M24 165H936" stroke="var(--line)" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="24" y="188" width="912" height="76" rx="15" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.4"/>
+<rect x="40.5" y="203.5" width="45" height="45" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(49.275 212.275) scale(1.1438)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12a10 10 0 1 0 3-7M2 3v6h6M12 6v6l4 3"/></g>
+<text x="100" y="221" text-anchor="start" font-weight="700" font-size="21" fill="var(--blue)">连接意外中断，按原问题查询处理状态</text>
+<text x="100" y="246" text-anchor="start" font-weight="500" font-size="17" fill="var(--muted)">前端携带会话 ID 与 clientRequestId。Java 核对归属，Python 从 MongoDB 读取请求状态。</text>
+<path d="M480 264 V283.5 M170 283.5 H790" stroke="var(--blue)" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="480" cy="283.5" r="3.4" fill="var(--blue)"/>
+<path d="M170 283.5 L170 298" stroke="var(--blue)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(170 306) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--blue)"/>
+<path d="M480 283.5 L480 298" stroke="var(--blue)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(480 306) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--blue)"/>
+<path d="M790 283.5 L790 298" stroke="var(--blue)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(790 306) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--blue)"/>
+<rect x="24" y="307" width="292" height="155" rx="14" fill="var(--paper)" stroke="var(--tealb)" stroke-width="1.4"/>
+<g transform="translate(42.5 328.5) scale(1.0417)" fill="none" stroke="var(--teal)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3 3 6-6"/></g>
+<text x="78" y="348" text-anchor="start" font-weight="700" font-size="20" fill="var(--teal)">已完成</text>
+<text x="299" y="347" text-anchor="end" font-weight="700" font-size="15.5" fill="var(--teal)">COMPLETED</text>
+<path d="M41 367h258" stroke="var(--line)" fill="none" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="42" y="401" text-anchor="start" font-weight="600" font-size="18.3" fill="var(--ink)">根据消息 ID 读取历史</text>
+<text x="42" y="431" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">补回正文、引用与提示</text>
+<rect x="334" y="307" width="292" height="155" rx="14" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.4"/>
+<g transform="translate(352.5 328.5) scale(1.0417)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></g>
+<text x="388" y="348" text-anchor="start" font-weight="700" font-size="20" fill="var(--blue)">处理中</text>
+<text x="609" y="347" text-anchor="end" font-weight="700" font-size="15.5" fill="var(--blue)">RUNNING</text>
+<path d="M351 367h258" stroke="var(--line)" fill="none" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="352" y="401" text-anchor="start" font-weight="600" font-size="18.3" fill="var(--ink)">尚无最终消息可取</text>
+<text x="352" y="431" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">恢复查询不会重新提问</text>
+<rect x="644" y="307" width="292" height="155" rx="14" fill="var(--paper)" stroke="var(--goldb)" stroke-width="1.4"/>
+<g transform="translate(662.5 328.5) scale(1.0417)" fill="none" stroke="var(--gold)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m5.5 5.5 13 13"/></g>
+<text x="698" y="348" text-anchor="start" font-weight="700" font-size="20" fill="var(--gold)">已中断</text>
+<text x="919" y="347" text-anchor="end" font-weight="700" font-size="15.5" fill="var(--gold)">INTERRUPTED</text>
+<path d="M661 367h258" stroke="var(--line)" fill="none" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="662" y="401" text-anchor="start" font-weight="600" font-size="18.3" fill="var(--ink)">不回放已生成的片段</text>
+<text x="662" y="431" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">局部正文可能仅留在本页</text>
+</svg>

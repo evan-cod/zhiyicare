@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="476" viewBox="0 0 960 476" role="img" aria-labelledby="title description">
+<title id="title">三种角色的首页与操作记录</title><desc id="description">同一组合成任务产生五条操作记录，主管看到五条，护理员看到自己操作的两条，管理员看不到这组老人业务记录。</desc>
+<style>
+  svg{--bg:#f4f8fd;--paper:#ffffff;--ink:#142f4d;--muted:#425d78;--line:#ceddeb;--wire:#577797;--blue:#1f63ae;--bluet:#e4efff;--blueb:#a8c9ef;--teal:#097564;--tealt:#dcf5ef;--tealb:#98dace;--purple:#6646b2;--purplet:#efeaff;--purpleb:#c7b8f1;--gold:#915219;--goldt:#fff0d9;--goldb:#e4bb7c;--dot:#c8dbed}
+  @media (prefers-color-scheme:dark){svg{--bg:#101b2a;--paper:#18283b;--ink:#f1f6fd;--muted:#c3d2e4;--line:#354e68;--wire:#91b2d6;--blue:#8ac2ff;--bluet:#1c395d;--blueb:#406b95;--teal:#68dfc8;--tealt:#113d3c;--tealb:#256a61;--purple:#c0a9ff;--purplet:#342b54;--purpleb:#68549c;--gold:#ffca8f;--goldt:#442f21;--goldb:#906c4d;--dot:#28405c}}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC","WenQuanYi Micro Hei",Arial,sans-serif}
+  .pulse{stroke-dasharray:2 60;animation:travel 3.7s linear infinite;stroke-linecap:round}
+  @keyframes travel{to{stroke-dashoffset:-124}}
+  @media (prefers-reduced-motion:reduce){.pulse{display:none}}
+</style>
+<defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="1" fill="var(--dot)"/></pattern></defs>
+<rect x="1" y="1" width="958" height="474" rx="21" fill="var(--bg)" stroke="var(--line)" stroke-width="1.4"/>
+<rect x="2" y="2" width="956" height="472" rx="20" fill="url(#dots)" opacity=".50"/>
+<rect x="24" y="20" width="912" height="76" rx="15" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.4"/>
+<rect x="40.5" y="35.5" width="45" height="45" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(49.275 44.275) scale(1.1438)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3.5 5.5v6c0 4.8 3.4 8.4 8.5 10.5 5.1-2.1 8.5-5.7 8.5-10.5v-6Z"/><path d="m8.1 11.7 2.7 2.7 5.4-5.4"/></g>
+<text x="100" y="53" text-anchor="start" font-weight="700" font-size="21" fill="var(--blue)">Java 先检查操作权限，再按角色筛选数据</text>
+<text x="100" y="78" text-anchor="start" font-weight="500" font-size="17" fill="var(--muted)">登录会话识别用户。工作台统计和操作记录分别核对可见范围。</text>
+<path d="M480 96 V115.0 M170 115.0 H790" stroke="var(--blue)" fill="none" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="480" cy="115.0" r="3.4" fill="var(--blue)"/>
+<path d="M170 115.0 L170 129" stroke="var(--blue)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(170 137) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--blue)"/>
+<path d="M480 115.0 L480 129" stroke="var(--blue)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(480 137) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--blue)"/>
+<path d="M790 115.0 L790 129" stroke="var(--blue)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(790 137) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--blue)"/>
+<rect x="24" y="138" width="292" height="276" rx="15" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.5"/>
+<rect x="41.5" y="155.5" width="43" height="43" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(49.885 163.885) scale(1.0929)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21a9 7 0 1 1 18 0"/></g>
+<text x="99" y="184" text-anchor="start" font-weight="700" font-size="22" fill="var(--blue)">护理主管</text>
+<path d="M42 212h256" stroke="var(--line)" fill="none" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="299" y="183" text-anchor="end" font-weight="600" font-size="16.8" fill="var(--muted)">全机构照护</text>
+<circle cx="47" cy="238" r="3.4" fill="var(--blue)"/>
+<text x="63" y="244" text-anchor="start" font-weight="500" font-size="17.7" fill="var(--ink)">按楼栋看入住率与空床</text>
+<circle cx="47" cy="270" r="3.4" fill="var(--blue)"/>
+<text x="63" y="276" text-anchor="start" font-weight="500" font-size="17.7" fill="var(--ink)">追踪逾期任务和待审报告</text>
+<circle cx="47" cy="302" r="3.4" fill="var(--blue)"/>
+<text x="63" y="308" text-anchor="start" font-weight="500" font-size="17.7" fill="var(--ink)">可改派任务，不代为执行</text>
+<rect x="38" y="331" width="264" height="68" rx="10" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<text x="52" y="376" text-anchor="start" font-weight="750" font-size="33" fill="var(--blue)">5</text>
+<text x="79" y="375" text-anchor="start" font-weight="650" font-size="17" fill="var(--blue)">条</text>
+<text x="110" y="373" text-anchor="start" font-weight="550" font-size="16.7" fill="var(--ink)">这组任务的所有操作</text>
+<rect x="334" y="138" width="292" height="276" rx="15" fill="var(--paper)" stroke="var(--tealb)" stroke-width="1.5"/>
+<rect x="351.5" y="155.5" width="43" height="43" rx="12" fill="var(--tealt)" stroke="var(--tealt)" stroke-width="0"/>
+<g transform="translate(359.885 163.885) scale(1.0929)" fill="none" stroke="var(--teal)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 4 1.6m1 3.4 2 2 5-6"/></g>
+<text x="409" y="184" text-anchor="start" font-weight="700" font-size="22" fill="var(--teal)">护理员</text>
+<path d="M352 212h256" stroke="var(--line)" fill="none" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="609" y="183" text-anchor="end" font-weight="600" font-size="16.8" fill="var(--muted)">当前有效分配</text>
+<circle cx="357" cy="238" r="3.4" fill="var(--teal)"/>
+<text x="373" y="244" text-anchor="start" font-weight="500" font-size="17.7" fill="var(--ink)">看本人任务和已分配老人</text>
+<circle cx="357" cy="270" r="3.4" fill="var(--teal)"/>
+<text x="373" y="276" text-anchor="start" font-weight="500" font-size="17.7" fill="var(--ink)">执行任务并填写护理结果</text>
+<circle cx="357" cy="302" r="3.4" fill="var(--teal)"/>
+<text x="373" y="308" text-anchor="start" font-weight="500" font-size="17.7" fill="var(--ink)">分配撤销后失去相应权限</text>
+<rect x="348" y="331" width="264" height="68" rx="10" fill="var(--tealt)" stroke="var(--tealt)" stroke-width="0"/>
+<text x="362" y="376" text-anchor="start" font-weight="750" font-size="33" fill="var(--teal)">2</text>
+<text x="389" y="375" text-anchor="start" font-weight="650" font-size="17" fill="var(--teal)">条</text>
+<text x="420" y="373" text-anchor="start" font-weight="550" font-size="16.7" fill="var(--ink)">本人开始和完成的记录</text>
+<rect x="644" y="138" width="292" height="276" rx="15" fill="var(--paper)" stroke="var(--purpleb)" stroke-width="1.5"/>
+<rect x="661.5" y="155.5" width="43" height="43" rx="12" fill="var(--purplet)" stroke="var(--purplet)" stroke-width="0"/>
+<g transform="translate(669.885 163.885) scale(1.0929)" fill="none" stroke="var(--purple)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></g>
+<text x="719" y="184" text-anchor="start" font-weight="700" font-size="22" fill="var(--purple)">管理员</text>
+<path d="M662 212h256" stroke="var(--line)" fill="none" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="919" y="183" text-anchor="end" font-weight="600" font-size="16.8" fill="var(--muted)">系统与设施</text>
+<circle cx="667" cy="238" r="3.4" fill="var(--purple)"/>
+<text x="683" y="244" text-anchor="start" font-weight="500" font-size="17.7" fill="var(--ink)">看账号、楼栋和床位数量</text>
+<circle cx="667" cy="270" r="3.4" fill="var(--purple)"/>
+<text x="683" y="276" text-anchor="start" font-weight="500" font-size="17.7" fill="var(--ink)">维护床位结构与知识文档</text>
+<circle cx="667" cy="302" r="3.4" fill="var(--purple)"/>
+<text x="683" y="308" text-anchor="start" font-weight="500" font-size="17.7" fill="var(--ink)">不展示入住人或体检报告</text>
+<rect x="658" y="331" width="264" height="68" rx="10" fill="var(--purplet)" stroke="var(--purplet)" stroke-width="0"/>
+<text x="672" y="376" text-anchor="start" font-weight="750" font-size="33" fill="var(--purple)">0</text>
+<text x="699" y="375" text-anchor="start" font-weight="650" font-size="17" fill="var(--purple)">条</text>
+<text x="730" y="373" text-anchor="start" font-weight="550" font-size="16.7" fill="var(--ink)">不显示老人业务记录</text>
+<text x="480" y="451" text-anchor="middle" font-weight="550" font-size="17" fill="var(--muted)">同一组 5 条合成任务记录的可见数量  ·  来自三角色权限验收</text>
+</svg>

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="1035" viewBox="0 0 460 1035" role="img" aria-labelledby="title description">
+<title id="title">入住、任务执行与退住</title><desc id="description">按入住、计划、生成任务、执行和退住五个阶段，展示床位冲突、分配失效、批量防重、改派更正和退住前置条件。</desc>
+<style>
+  svg{--bg:#f4f8fd;--paper:#ffffff;--ink:#142f4d;--muted:#425d78;--line:#ceddeb;--wire:#577797;--blue:#1f63ae;--bluet:#e4efff;--blueb:#a8c9ef;--teal:#097564;--tealt:#dcf5ef;--tealb:#98dace;--purple:#6646b2;--purplet:#efeaff;--purpleb:#c7b8f1;--gold:#915219;--goldt:#fff0d9;--goldb:#e4bb7c;--dot:#c8dbed}
+  @media (prefers-color-scheme:dark){svg{--bg:#101b2a;--paper:#18283b;--ink:#f1f6fd;--muted:#c3d2e4;--line:#354e68;--wire:#91b2d6;--blue:#8ac2ff;--bluet:#1c395d;--blueb:#406b95;--teal:#68dfc8;--tealt:#113d3c;--tealb:#256a61;--purple:#c0a9ff;--purplet:#342b54;--purpleb:#68549c;--gold:#ffca8f;--goldt:#442f21;--goldb:#906c4d;--dot:#28405c}}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC","WenQuanYi Micro Hei",Arial,sans-serif}
+  .pulse{stroke-dasharray:2 60;animation:travel 3.7s linear infinite;stroke-linecap:round}
+  @keyframes travel{to{stroke-dashoffset:-124}}
+  @media (prefers-reduced-motion:reduce){.pulse{display:none}}
+</style>
+<defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="1" fill="var(--dot)"/></pattern></defs>
+<rect x="1" y="1" width="458" height="1033" rx="21" fill="var(--bg)" stroke="var(--line)" stroke-width="1.4"/>
+<rect x="2" y="2" width="456" height="1031" rx="20" fill="url(#dots)" opacity=".50"/>
+<rect x="16" y="16" width="428" height="184" rx="15" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.4"/>
+<rect x="31.5" y="28.5" width="39" height="39" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(39.105 36.105) scale(0.9912)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 19V4m20 15v-6c0-2-1-3-3-3h-7v6M2 16h20M2 12h10"/><circle cx="7" cy="9" r="2.5"/></g>
+<text x="82" y="56" text-anchor="start" font-weight="700" font-size="21" fill="var(--blue)">办理入住或转床</text>
+<text x="35" y="93" text-anchor="start" font-weight="550" font-size="18" fill="var(--ink)">核对老人状态与目标床位</text>
+<text x="35" y="121" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">入住关系写入 MySQL</text>
+<rect x="29" y="137" width="402" height="50" rx="11" fill="var(--goldt)" stroke="var(--goldt)" stroke-width="0"/>
+<text x="43" y="169" text-anchor="start" font-weight="600" font-size="17.3" fill="var(--gold)">占用冲突时，刷新后重新选床。</text>
+<path d="M230 200 L230 212" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(230 220) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<rect x="16" y="221" width="428" height="184" rx="15" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.4"/>
+<rect x="31.5" y="233.5" width="39" height="39" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(39.105 241.105) scale(0.9912)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 12h8m-8 4h5"/></g>
+<text x="82" y="261" text-anchor="start" font-weight="700" font-size="21" fill="var(--blue)">发布护理计划</text>
+<text x="35" y="298" text-anchor="start" font-weight="550" font-size="18" fill="var(--ink)">校验项目、日期和责任人</text>
+<text x="35" y="326" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">按有效计划安排执行时段</text>
+<rect x="29" y="342" width="402" height="50" rx="11" fill="var(--goldt)" stroke="var(--goldt)" stroke-width="0"/>
+<text x="43" y="374" text-anchor="start" font-weight="600" font-size="17.3" fill="var(--gold)">项目停用或分配失效时，先调整计划。</text>
+<path d="M230 405 L230 417" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(230 425) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<rect x="16" y="426" width="428" height="184" rx="15" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.4"/>
+<rect x="31.5" y="438.5" width="39" height="39" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(39.105 446.105) scale(0.9912)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></g>
+<text x="82" y="466" text-anchor="start" font-weight="700" font-size="21" fill="var(--blue)">批量生成任务</text>
+<text x="35" y="503" text-anchor="start" font-weight="550" font-size="18" fill="var(--ink)">按老人加 Redis 锁，事务内复核</text>
+<text x="35" y="531" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">按项目和时间窗生成任务</text>
+<rect x="29" y="547" width="402" height="50" rx="11" fill="var(--goldt)" stroke="var(--goldt)" stroke-width="0"/>
+<text x="43" y="579" text-anchor="start" font-weight="600" font-size="17.3" fill="var(--gold)">重复提交时，已有任务不再插入。</text>
+<path d="M230 610 L230 622" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(230 630) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<rect x="16" y="631" width="428" height="184" rx="15" fill="var(--paper)" stroke="var(--blueb)" stroke-width="1.4"/>
+<rect x="31.5" y="643.5" width="39" height="39" rx="12" fill="var(--bluet)" stroke="var(--bluet)" stroke-width="0"/>
+<g transform="translate(39.105 651.105) scale(0.9912)" fill="none" stroke="var(--blue)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="18" rx="2"/><rect x="8" y="2" width="8" height="4" rx="1.5" fill="var(--paper)"/><path d="m8 14 2.5 2.5L16 11"/></g>
+<text x="82" y="671" text-anchor="start" font-weight="700" font-size="21" fill="var(--blue)">记录执行结果</text>
+<text x="35" y="708" text-anchor="start" font-weight="550" font-size="18" fill="var(--ink)">护理员开始或直接完成本人任务</text>
+<text x="35" y="736" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">记录结果，追加操作记录</text>
+<rect x="29" y="752" width="402" height="50" rx="11" fill="var(--goldt)" stroke="var(--goldt)" stroke-width="0"/>
+<text x="43" y="784" text-anchor="start" font-weight="600" font-size="17.3" fill="var(--gold)">未完成可改派，完成后只能追加更正。</text>
+<path d="M230 815 L230 827" stroke="var(--wire)" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(230 835) rotate(90)" d="M0 0-10-5.3v10.6Z" fill="var(--wire)"/>
+<rect x="16" y="836" width="428" height="184" rx="15" fill="var(--paper)" stroke="var(--tealb)" stroke-width="1.4"/>
+<rect x="31.5" y="848.5" width="39" height="39" rx="12" fill="var(--tealt)" stroke="var(--tealt)" stroke-width="0"/>
+<g transform="translate(39.105 856.105) scale(0.9912)" fill="none" stroke="var(--teal)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m7.5 12 3 3 6-6"/></g>
+<text x="82" y="876" text-anchor="start" font-weight="700" font-size="21" fill="var(--teal)">办理退住</text>
+<text x="35" y="913" text-anchor="start" font-weight="550" font-size="18" fill="var(--ink)">归档生效计划，处理未完成任务</text>
+<text x="35" y="941" text-anchor="start" font-weight="500" font-size="17.5" fill="var(--muted)">释放占用并记录退住操作</text>
+<rect x="29" y="957" width="402" height="50" rx="11" fill="var(--goldt)" stroke="var(--goldt)" stroke-width="0"/>
+<text x="43" y="989" text-anchor="start" font-weight="600" font-size="17.3" fill="var(--gold)">条件未满足时，原床位继续保留。</text>
+</svg>
